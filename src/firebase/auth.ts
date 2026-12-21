@@ -2,6 +2,8 @@ import {
   GoogleAuthProvider,
   createUserWithEmailAndPassword,
   onAuthStateChanged,
+  reload,
+  sendEmailVerification,
   sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signInWithPopup,
@@ -15,6 +17,22 @@ export interface ChamberAuthUser {
   email: string;
   displayName: string;
   provider: 'firebase-email' | 'firebase-google' | 'local-offline';
+}
+
+export class EmailVerificationRequiredError extends Error {
+  email: string;
+  justSent: boolean;
+
+  constructor(email: string, justSent: boolean) {
+    super(
+      justSent
+        ? `Verification email sent to ${email}. Please click the link in your inbox before signing in.`
+        : `Your email (${email}) is not verified yet. Please check your inbox or resend the verification email.`,
+    );
+    this.name = 'EmailVerificationRequiredError';
+    this.email = email;
+    this.justSent = justSent;
+  }
 }
 
 const LOCAL_SESSION_KEY = 'vakildesk_local_auth_user_v1';
@@ -56,19 +74,30 @@ export function subscribeChamberAuth(
 
   return onAuthStateChanged(auth, (fbUser) => {
     if (fbUser) {
+      const isGoogle = fbUser.providerData.some((p) => p.providerId === 'google.com');
+      // Enforce email ownership verification for email/password accounts
+      if (!isGoogle && !fbUser.emailVerified) {
+        callback(null);
+        return;
+      }
       callback({
         uid: fbUser.uid,
         email: fbUser.email || '',
         displayName: fbUser.displayName || fbUser.email?.split('@')[0] || 'Advocate',
-        provider:
-          fbUser.providerData[0]?.providerId === 'google.com'
-            ? 'firebase-google'
-            : 'firebase-email',
+        provider: isGoogle ? 'firebase-google' : 'firebase-email',
       });
     } else {
       callback(getStoredLocalUser());
     }
   });
+}
+
+function getActionCodeSettings() {
+  if (typeof window === 'undefined') return undefined;
+  return {
+    url: `${window.location.origin}/signin`,
+    handleCodeInApp: false,
+  };
 }
 
 export async function loginWithEmail(
@@ -77,7 +106,6 @@ export async function loginWithEmail(
 ): Promise<ChamberAuthUser> {
   const auth = getFirebaseAuth();
   if (!auth) {
-    // Clean local offline chamber account fallback when Firebase .env is not configured yet
     const user: ChamberAuthUser = {
       uid: `local_${email.trim().toLowerCase().replace(/[^a-z0-9]/g, '_')}`,
       email: email.trim(),
@@ -89,6 +117,12 @@ export async function loginWithEmail(
   }
 
   const cred = await signInWithEmailAndPassword(auth, email.trim(), password);
+  await reload(cred.user);
+
+  if (!cred.user.emailVerified) {
+    throw new EmailVerificationRequiredError(cred.user.email || email.trim(), false);
+  }
+
   return {
     uid: cred.user.uid,
     email: cred.user.email || email.trim(),
@@ -118,10 +152,31 @@ export async function registerWithEmail(
   if (fullName.trim()) {
     await updateProfile(cred.user, { displayName: fullName.trim() });
   }
+
+  // Send mandatory verification email to confirm email ownership before granting access
+  await sendEmailVerification(cred.user, getActionCodeSettings());
+  throw new EmailVerificationRequiredError(cred.user.email || email.trim(), true);
+}
+
+export async function resendVerificationEmail(): Promise<void> {
+  const auth = getFirebaseAuth();
+  if (!auth || !auth.currentUser) {
+    throw new Error('Please sign in with your email and password first to resend the verification email.');
+  }
+  await sendEmailVerification(auth.currentUser, getActionCodeSettings());
+}
+
+export async function checkEmailVerifiedAndContinue(): Promise<ChamberAuthUser | null> {
+  const auth = getFirebaseAuth();
+  if (!auth || !auth.currentUser) return null;
+  await reload(auth.currentUser);
+  if (!auth.currentUser.emailVerified) return null;
+
   return {
-    uid: cred.user.uid,
-    email: cred.user.email || email.trim(),
-    displayName: fullName.trim() || cred.user.displayName || 'Advocate',
+    uid: auth.currentUser.uid,
+    email: auth.currentUser.email || '',
+    displayName:
+      auth.currentUser.displayName || auth.currentUser.email?.split('@')[0] || 'Advocate',
     provider: 'firebase-email',
   };
 }
@@ -134,13 +189,25 @@ export async function loginWithGoogle(): Promise<ChamberAuthUser> {
     );
   }
   const provider = new GoogleAuthProvider();
-  const cred = await signInWithPopup(auth, provider);
-  return {
-    uid: cred.user.uid,
-    email: cred.user.email || '',
-    displayName: cred.user.displayName || 'Advocate',
-    provider: 'firebase-google',
-  };
+  provider.setCustomParameters({ prompt: 'select_account' });
+  try {
+    const cred = await signInWithPopup(auth, provider);
+    return {
+      uid: cred.user.uid,
+      email: cred.user.email || '',
+      displayName: cred.user.displayName || 'Advocate',
+      provider: 'firebase-google',
+    };
+  } catch (err) {
+    const code = (err as { code?: string })?.code;
+    if (code === 'auth/unauthorized-domain') {
+      const host = typeof window !== 'undefined' ? window.location.hostname : 'this domain';
+      throw new Error(
+        `Domain "${host}" is not authorized in Firebase Auth. Add "${host}" under Firebase Console → Authentication → Settings → Authorized domains.`,
+      );
+    }
+    throw err;
+  }
 }
 
 export async function sendChamberPasswordReset(email: string): Promise<void> {
@@ -148,7 +215,7 @@ export async function sendChamberPasswordReset(email: string): Promise<void> {
   if (!auth) {
     throw new Error('Password reset emails require Firebase Auth configuration in .env.');
   }
-  await sendPasswordResetEmail(auth, email.trim());
+  await sendPasswordResetEmail(auth, email.trim(), getActionCodeSettings());
 }
 
 export async function signOutChamber(): Promise<void> {
