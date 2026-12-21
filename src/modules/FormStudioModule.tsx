@@ -121,6 +121,7 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
   const [paperSize, setPaperSize] = useState<PaperSizeOption>('legal');
   const [includeBindingMargin, setIncludeBindingMargin] = useState<boolean>(true);
   const [includeAdvocateFooter, setIncludeAdvocateFooter] = useState<boolean>(true);
+  const [mobilePane, setMobilePane] = useState<'edit' | 'preview'>('edit');
 
   // Per-form custom extra field values (e.g., FIR No., Police Station, Grounds)
   const [customFieldValues, setCustomFieldValues] = useState<Record<string, string>>({});
@@ -425,15 +426,15 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
       <style>{dynamicPrintCss}</style>
 
       {/* Page Header */}
-      <div className="no-print flex flex-wrap items-end justify-between gap-4 border-b border-[#E4E4DF] pb-4">
+      <div className="no-print flex flex-wrap items-end justify-between gap-3 border-b border-[#E4E4DF] pb-4">
         <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#141413]">
+          <h1 className="text-[19px] font-semibold tracking-[-0.02em] text-[#141413] sm:text-[22px]">
             {t('studio.title')}
           </h1>
-          <p className="mt-0.5 text-sm text-[#575752]">{t('studio.subtitle')}</p>
+          <p className="mt-0.5 hidden text-sm text-[#575752] sm:block">{t('studio.subtitle')}</p>
         </div>
 
-        <div className="flex items-center gap-2 text-xs text-[#6E6E68]">
+        <div className="hidden items-center gap-2 text-xs text-[#6E6E68] sm:flex">
           <Ruler className="h-3.5 w-3.5 text-[#222220]" />
           <span className="font-medium text-[#222220] tabular-nums-strict">
             {paperSize === 'legal' ? 'Legal (8.5 × 14 in)' : 'A4 (210 × 297 mm)'}
@@ -449,6 +450,43 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                 : 'Standard 0.75" Margin'}
           </span>
         </div>
+      </div>
+
+      {/* Mobile / Tablet 2-Pane Switcher (< xl) — Eliminates endless stacked scrolling */}
+      <div
+        key={mobilePane}
+        role="tablist"
+        aria-label="Form Studio view"
+        className="no-print vd-squash-pop grid grid-cols-2 rounded-[3px] border border-[#D1D1CA] bg-[#F7F7F5] p-0.5 text-xs font-medium xl:hidden"
+      >
+        <button
+          type="button"
+          role="tab"
+          data-no-magnet="true"
+          aria-selected={mobilePane === 'edit'}
+          onClick={() => setMobilePane('edit')}
+          className={`h-9 rounded-[2px] transition-colors ${
+            mobilePane === 'edit'
+              ? 'bg-white font-semibold text-[#141413] shadow-xs'
+              : 'text-[#6E6E68]'
+          }`}
+        >
+          {isHi ? 'प्रपत्र भरें' : 'Configure Form'}
+        </button>
+        <button
+          type="button"
+          role="tab"
+          data-no-magnet="true"
+          aria-selected={mobilePane === 'preview'}
+          onClick={() => setMobilePane('preview')}
+          className={`h-9 rounded-[2px] transition-colors ${
+            mobilePane === 'preview'
+              ? 'bg-white font-semibold text-[#141413] shadow-xs'
+              : 'text-[#6E6E68]'
+          }`}
+        >
+          {isHi ? 'प्रीव्यू व .docx' : 'Paper Preview & Export'}
+        </button>
       </div>
 
       {/* Bridge Banner when navigated from Dilemma Assistant */}
@@ -473,10 +511,14 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
         </div>
       )}
 
-      {/* 40 / 60 Desk-Mat Split Screen */}
+      {/* 40 / 60 Desk-Mat Split Screen (Tabbed on < xl for uncluttered mobile UX) */}
       <div className="print-reset-wrapper grid grid-cols-1 gap-6 xl:grid-cols-10">
         {/* LEFT PANEL (40%) */}
-        <div className="no-print space-y-6 xl:col-span-4">
+        <div
+          className={`no-print space-y-6 xl:col-span-4 ${
+            mobilePane === 'edit' ? 'block' : 'hidden xl:block'
+          }`}
+        >
           {/* Add New Form Type from Photo / Image */}
           <section className="vd-glass rounded-md p-4 space-y-3">
             <div>
@@ -1411,7 +1453,11 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
         </div>
 
         {/* RIGHT PANEL (60%): Sticky Frosted Glass Action Bar + Desk-Mat + Legal/A4 Paper Preview */}
-        <div className="print-reset-wrapper xl:col-span-6 xl:sticky xl:top-16 xl:self-start">
+        <div
+          className={`print-reset-wrapper xl:col-span-6 xl:sticky xl:top-16 xl:self-start ${
+            mobilePane === 'preview' ? 'block' : 'hidden xl:block'
+          }`}
+        >
           <div className="no-print vd-glass mb-3 flex flex-wrap items-center justify-between gap-2 rounded-md px-3 py-2">
             <div className="flex items-center gap-2">
               <span className="text-xs font-semibold text-[#141413]">{activeTitleEn}</span>

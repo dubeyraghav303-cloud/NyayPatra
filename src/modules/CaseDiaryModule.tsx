@@ -420,21 +420,21 @@ export const CaseDiaryModule: React.FC<CaseDiaryModuleProps> = ({
 
   return (
     <div className="space-y-5">
-      {/* Header Row */}
-      <div className="flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="text-[22px] font-semibold tracking-[-0.02em] text-[#141413]">
+      {/* Header Row — Clean single row on mobile, full utility bar on desktop */}
+      <div className="flex items-center justify-between gap-3 sm:items-end">
+        <div className="min-w-0">
+          <h1 className="truncate text-[19px] font-semibold tracking-[-0.02em] text-[#141413] sm:text-[22px]">
             {t('diary.title')}
           </h1>
-          <p className="mt-0.5 text-sm text-[#575752]">{t('diary.subtitle')}</p>
+          <p className="mt-0.5 hidden text-sm text-[#575752] sm:block">{t('diary.subtitle')}</p>
         </div>
 
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex shrink-0 items-center gap-2">
           <div
             key={viewMode}
             role="group"
             aria-label="Diary view mode"
-            className="vd-squash-pop inline-flex rounded border border-[#D1D1CA] bg-[#F7F7F5] p-0.5 text-xs font-medium"
+            className="vd-squash-pop hidden rounded border border-[#D1D1CA] bg-[#F7F7F5] p-0.5 text-xs font-medium sm:inline-flex"
           >
             <button
               type="button"
@@ -469,7 +469,7 @@ export const CaseDiaryModule: React.FC<CaseDiaryModuleProps> = ({
             <button
               type="button"
               onClick={() => setShowTomorrowQueue((prev) => !prev)}
-              className="inline-flex items-center gap-1.5 rounded border border-[#D1D1CA] bg-white px-3 py-2 text-xs font-medium text-[#222220] hover:border-[#222220]"
+              className="hidden items-center gap-1.5 rounded border border-[#D1D1CA] bg-white px-3 py-2 text-xs font-medium text-[#222220] hover:border-[#222220] sm:inline-flex"
             >
               <Send className="h-3.5 w-3.5" />
               <span>
@@ -484,7 +484,7 @@ export const CaseDiaryModule: React.FC<CaseDiaryModuleProps> = ({
             <button
               type="button"
               onClick={handleSeedDemo}
-              className="inline-flex items-center gap-1.5 rounded border border-[#D1D1CA] bg-white px-3 py-2 text-xs font-medium text-[#222220] hover:border-[#222220]"
+              className="hidden items-center gap-1.5 rounded border border-[#D1D1CA] bg-white px-3 py-2 text-xs font-medium text-[#222220] hover:border-[#222220] md:inline-flex"
             >
               <Database className="h-3.5 w-3.5" />
               <span>{t('diary.seedDemo')}</span>
@@ -493,12 +493,44 @@ export const CaseDiaryModule: React.FC<CaseDiaryModuleProps> = ({
           <button
             type="button"
             onClick={openNewCaseModal}
-            className="inline-flex items-center gap-1.5 rounded bg-[#222220] px-3.5 py-2 text-xs font-medium text-white hover:bg-[#141413]"
+            className="inline-flex h-9 items-center gap-1.5 rounded-[3px] bg-[#141413] px-3 text-xs font-medium text-white hover:bg-[#2A2A28] sm:px-3.5"
           >
             <Plus className="h-4 w-4" />
-            <span>{t('diary.newCase')}</span>
+            <span>{lang === 'hi' ? 'जोड़ें' : 'Add'}</span>
+            <span className="hidden sm:inline">{lang === 'hi' ? 'प्रकरण' : 'Matter'}</span>
           </button>
         </div>
+      </div>
+
+      {/* Compact Mobile Secondary Controls Strip */}
+      <div className="flex items-center gap-2 overflow-x-auto pb-0.5 sm:hidden">
+        <button
+          type="button"
+          onClick={() => setViewMode(viewMode === 'list' ? 'court_board' : 'list')}
+          className={`inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] border px-2.5 text-xs font-medium ${
+            viewMode === 'court_board'
+              ? 'border-[#141413] bg-[#141413] text-white'
+              : 'border-[#D1D1CA] bg-[#F7F7F5] text-[#141413]'
+          }`}
+        >
+          <Building2 className="h-3.5 w-3.5" />
+          <span>{viewMode === 'court_board' ? (lang === 'hi' ? 'सूची दृश्य' : 'Cause List') : (lang === 'hi' ? 'कोर्ट बोर्ड' : 'Court Board')}</span>
+        </button>
+
+        {tomorrowCases.length > 0 && (
+          <button
+            type="button"
+            onClick={() => setShowTomorrowQueue((prev) => !prev)}
+            className="inline-flex h-8 shrink-0 items-center gap-1.5 rounded-[3px] border border-[#D1D1CA] bg-white px-2.5 text-xs font-medium text-[#141413]"
+          >
+            <Send className="h-3 w-3" />
+            <span>
+              {lang === 'hi'
+                ? `कल के पक्षकार (${tomorrowCases.length})`
+                : `Tomorrow (${tomorrowCases.length})`}
+            </span>
+          </button>
+        )}
       </div>
 
       {/* Tomorrow Batch WhatsApp Client Queue */}

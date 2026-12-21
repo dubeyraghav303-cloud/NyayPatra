@@ -339,8 +339,12 @@ export const LandingPage: React.FC<LandingPageProps> = ({
         </div>
       </aside>
 
-      {/* Bottom Sticky Dock (Safe-Area Padded) */}
-      <div className="vd-safe-dock pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 md:px-8">
+      {/* Bottom Sticky Dock (Safe-Area Padded; hidden on mobile hero to avoid duplicate CTAs) */}
+      <div
+        className={`vd-safe-dock pointer-events-none fixed inset-x-0 bottom-0 z-30 px-4 transition-opacity duration-200 md:px-8 ${
+          scrollPercent < 14 ? 'hidden sm:block' : 'block'
+        }`}
+      >
         <div className="mx-auto flex max-w-[1320px] items-center justify-between gap-3">
           <div className="vd-glass hidden items-center gap-2.5 rounded-[3px] px-3 py-1.5 text-xs text-[#4A4A46] sm:flex">
             <span className="h-1.5 w-1.5 bg-[#8A6D3B]" />
@@ -423,7 +427,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               <button
                 type="button"
                 onClick={() => onNavigatePath('/ecourts')}
-                className="h-11 w-full rounded-[2px] border border-[#D1D1CA] bg-[#F7F7F5]/90 px-5 text-xs font-medium text-[#3A3A36] hover:border-[#141413] hover:text-[#141413] sm:w-auto"
+                className="hidden h-11 rounded-[2px] border border-[#D1D1CA] bg-[#F7F7F5]/90 px-5 text-xs font-medium text-[#3A3A36] hover:border-[#141413] hover:text-[#141413] sm:inline-flex sm:items-center"
               >
                 {isHi ? 'eCourts से केस लाएँ' : 'Import from eCourts'}
               </button>

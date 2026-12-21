@@ -636,18 +636,8 @@ const NyayPatraShell: React.FC = () => {
             </div>
           </div>
 
-          <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
+          <div className="flex shrink-0 items-center gap-2">
             <SlidingLangToggle />
-
-            <button
-              type="button"
-              onClick={() => mobileMenuDialogRef.current?.showModal()}
-              className="inline-flex h-8 items-center gap-1.5 rounded-[2px] border border-[#D1D1CA] bg-white px-2.5 text-xs font-medium text-[#141413] hover:border-[#141413] md:hidden"
-              aria-label="Open navigation menu"
-            >
-              <Menu className="h-3.5 w-3.5" />
-              <span className="hidden xs:inline">{lang === 'hi' ? 'मेनू' : 'Menu'}</span>
-            </button>
           </div>
         </header>
 
