@@ -1,0 +1,25 @@
+# Dependencies
+node_modules/
+
+# Production build output
+dist/
+dist-ssr/
+
+# Local environment secrets (keep .env.example tracked)
+.env
+.env.*
+!.env.example
+
+# Vercel & Firebase local caches
+.vercel/
+.firebase/
+firebase-debug*.log
+
+# Tauri / Rust build artifacts
+src-tauri/target/
+src-tauri/gen/
+
+# OS & Editor files
+.DS_Store
+*.local
+*.log

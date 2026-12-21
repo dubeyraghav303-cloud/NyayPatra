@@ -1,0 +1,459 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", "Noto Sans Devanagari", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-devanagari: "Noto Sans Devanagari", "Inter", sans-serif;
+  --color-ink: #141413;
+  --color-ink-muted: #575752;
+  --color-ink-subtle: #6E6E68;
+  --color-carbon: #222220;
+  --color-carbon-hover: #141413;
+  --color-brass: #8A6D3B;
+  --color-crimson: #8C1D18;
+  --color-crimson-bg: #FDF3F2;
+  --color-crimson-border: #E6B8B5;
+  --color-forest: #14532D;
+  --color-forest-bg: #F1F9F4;
+  --color-forest-border: #B8DEC6;
+  --color-border: #E4E4DF;
+  --color-surface: #FFFFFF;
+  --color-surface-subtle: #F7F7F5;
+}
+
+:root {
+  color-scheme: light;
+  font-family: var(--font-sans);
+  background-color: #FFFFFF;
+  color: #141413;
+  --shadow-card: 0 1px 2px rgba(20, 20, 19, 0.04), 0 4px 16px -4px rgba(20, 20, 19, 0.06);
+  --shadow-dock: 0 14px 34px -10px rgba(20, 20, 19, 0.14), 0 2px 8px -2px rgba(20, 20, 19, 0.06);
+}
+
+@layer base {
+  html {
+    scroll-padding-top: 4.25rem;
+    scroll-padding-bottom: calc(4.75rem + env(safe-area-inset-bottom, 0px));
+  }
+
+  body {
+    font-size: 14px;
+    line-height: 1.46;
+    overflow-wrap: break-word;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11", "ss01";
+    -webkit-font-smoothing: antialiased;
+    -moz-osx-font-smoothing: grayscale;
+    text-rendering: optimizeLegibility;
+  }
+
+  img,
+  video,
+  canvas {
+    max-inline-size: 100%;
+  }
+
+  /* Coarse pointer / mobile touch target adaptation (WCAG 2.5.5 / 2.5.8) */
+  @media (pointer: coarse) {
+    :where(
+      input:not([type="checkbox"], [type="radio"], [type="file"]),
+      select,
+      textarea
+    ) {
+      min-block-size: 42px;
+      font-size: 16px; /* Prevents iOS Safari auto-zoom on input focus */
+    }
+  }
+
+  h1,
+  h2,
+  h3 {
+    text-wrap: balance;
+  }
+
+  p {
+    text-wrap: pretty;
+  }
+
+  .lang-hi,
+  [lang="hi"] {
+    font-family: var(--font-devanagari);
+    line-height: 1.65;
+  }
+
+  :focus-visible {
+    outline: 2px solid #141413;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums-strict {
+  font-variant-numeric: tabular-nums;
+}
+
+.vd-safe-bottom {
+  padding-bottom: max(0.65rem, env(safe-area-inset-bottom, 0px));
+}
+
+.vd-safe-dock {
+  padding-bottom: max(1rem, env(safe-area-inset-bottom, 0px));
+}
+
+.vd-paper-stage {
+  container-type: inline-size;
+}
+
+/* ============================================================================
+   Mineral Glassmorphism (Pure Light Mode — Zero Blue/Violet Tint)
+============================================================================ */
+.vd-glass {
+  background: rgba(255, 255, 255, 0.82);
+  backdrop-filter: blur(18px) saturate(140%);
+  -webkit-backdrop-filter: blur(18px) saturate(140%);
+  border: 1px solid rgba(228, 228, 223, 0.92);
+  box-shadow:
+    0 12px 32px -14px rgba(20, 20, 19, 0.08),
+    inset 0 1px 0 rgba(255, 255, 255, 0.95);
+}
+
+.vd-glass-subtle {
+  background: rgba(247, 247, 245, 0.84);
+  backdrop-filter: blur(14px) saturate(135%);
+  -webkit-backdrop-filter: blur(14px) saturate(135%);
+}
+
+/* ============================================================================
+   Damped Precision Magnetic Pull + Tactile Button Press
+============================================================================ */
+button:not(:disabled) {
+  --mag-x: 0px;
+  --mag-y: 0px;
+  transform: translate3d(var(--mag-x), var(--mag-y), 0) scale(1);
+  transition-property: transform, background-color, border-color, color, box-shadow;
+  transition-duration: 180ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+button:not(:disabled):active {
+  transform: translate3d(var(--mag-x), var(--mag-y), 0) scale(0.965);
+  transition-duration: 85ms;
+  transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================================
+   Restrained Mechanical Toggle Squash (Zero Cartoon Bounce)
+============================================================================ */
+@keyframes vd-toggle-squash {
+  0% {
+    transform: translateX(var(--toggle-x, 0%)) scaleX(1) scaleY(1);
+  }
+  42% {
+    transform: translateX(var(--toggle-x, 0%)) scaleX(1.08) scaleY(0.93);
+  }
+  100% {
+    transform: translateX(var(--toggle-x, 0%)) scaleX(1) scaleY(1);
+  }
+}
+
+.vd-toggle-thumb-squash {
+  animation: vd-toggle-squash 260ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes vd-inline-squash {
+  0% {
+    transform: scaleX(1) scaleY(1);
+  }
+  45% {
+    transform: scaleX(1.06) scaleY(0.94);
+  }
+  100% {
+    transform: scaleX(1) scaleY(1);
+  }
+}
+
+.vd-squash-pop {
+  animation: vd-inline-squash 240ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+/* ============================================================================
+   Full-Screen Bilingual Sweep & Workspace Stage Transitions
+============================================================================ */
+@keyframes vd-curtain-sweep {
+  0% {
+    transform: translateY(100%);
+    opacity: 0.94;
+  }
+  32% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+  68% {
+    transform: translateY(0%);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(-100%);
+    opacity: 0.94;
+  }
+}
+
+.vd-curtain-sweep {
+  animation: vd-curtain-sweep 500ms cubic-bezier(0.76, 0, 0.24, 1) forwards;
+}
+
+@keyframes vd-aperture-reveal {
+  0% {
+    transform: scale(0.96);
+    opacity: 0;
+  }
+  28% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  74% {
+    transform: scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(1.02);
+    opacity: 0;
+  }
+}
+
+.vd-aperture-card {
+  animation: vd-aperture-reveal 480ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+@keyframes vd-line-draw {
+  0% {
+    transform: scaleX(0);
+  }
+  55% {
+    transform: scaleX(1);
+  }
+  100% {
+    transform: scaleX(1);
+  }
+}
+
+.vd-line-draw {
+  transform-origin: left center;
+  animation: vd-line-draw 400ms cubic-bezier(0.16, 1, 0.3, 1) forwards;
+}
+
+/* ============================================================================
+   Skeleton Handoff & Shimmer Reveal (Mineral Neutral — Zero Cool Blue)
+============================================================================ */
+@keyframes vd-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+
+.vd-shimmer {
+  background: linear-gradient(90deg, #F2F2EE 25%, #E4E4DF 50%, #F2F2EE 75%);
+  background-size: 200% 100%;
+  animation: vd-shimmer 1.15s ease-in-out infinite;
+}
+
+@keyframes vd-page-reveal {
+  0% {
+    transform: translateY(8px);
+    opacity: 0.4;
+  }
+  100% {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+.vd-page-reveal {
+  animation: vd-page-reveal 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+@keyframes vd-shake {
+  0%, 100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-5px);
+  }
+  40% {
+    transform: translateX(5px);
+  }
+  60% {
+    transform: translateX(-3px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.vd-shake {
+  animation: vd-shake 280ms cubic-bezier(0.36, 0.07, 0.19, 0.97) both;
+}
+
+@keyframes vd-pin-unlock-pop {
+  0% {
+    transform: scale(1);
+  }
+  45% {
+    transform: scale(1.08);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+.vd-pin-unlock-pop {
+  animation: vd-pin-unlock-pop 280ms cubic-bezier(0.16, 1, 0.3, 1) both;
+}
+
+.vd-fly-token {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  transition: transform 540ms cubic-bezier(0.16, 1, 0.3, 1), opacity 540ms ease-out;
+}
+
+/* Scroll rise with opacity strictly 1 */
+.vd-rise-section {
+  opacity: 1;
+  transform: translateY(14px);
+  transition: transform 380ms cubic-bezier(0.16, 1, 0.3, 1);
+  will-change: transform;
+}
+
+.vd-rise-section[data-risen="true"] {
+  opacity: 1;
+  transform: translateY(0);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  button:not(:disabled),
+  button:not(:disabled):active {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .vd-shimmer,
+  .vd-shake,
+  .vd-curtain-sweep,
+  .vd-aperture-card,
+  .vd-toggle-thumb-squash,
+  .vd-squash-pop,
+  .vd-page-reveal {
+    animation: none !important;
+  }
+
+  .vd-rise-section {
+    transform: none !important;
+    transition: none !important;
+  }
+
+  .vd-fly-token {
+    transition: none !important;
+  }
+}
+
+dialog:modal {
+  overscroll-behavior: contain;
+}
+
+dialog::backdrop {
+  background-color: rgba(20, 20, 19, 0.32);
+  backdrop-filter: blur(4px);
+  -webkit-backdrop-filter: blur(4px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+input:user-invalid,
+textarea:user-invalid,
+select:user-invalid {
+  border-color: #8C1D18;
+}
+
+::-webkit-scrollbar {
+  width: 7px;
+  height: 7px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #D1D1CA;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #8A8A82;
+}
+
+/* Legal / Foolscap paper printing configuration (8.5in x 14in) */
+@page {
+  size: 8.5in 14in;
+  margin: 0;
+}
+
+@media print {
+  html,
+  body {
+    width: 8.5in !important;
+    min-height: 14in !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    background: #FFFFFF !important;
+    color: #000000 !important;
+    overflow: visible !important;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  .no-print {
+    display: none !important;
+  }
+
+  main,
+  .print-reset-wrapper {
+    display: block !important;
+    width: 100% !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    border: none !important;
+    background: transparent !important;
+    box-shadow: none !important;
+    overflow: visible !important;
+  }
+
+  .print-legal-sheet {
+    position: static !important;
+    box-sizing: border-box !important;
+    width: 8.5in !important;
+    max-width: 8.5in !important;
+    min-height: 14in !important;
+    aspect-ratio: auto !important;
+    margin: 0 !important;
+    padding-top: 1in !important;
+    padding-right: 0.75in !important;
+    padding-bottom: 1in !important;
+    padding-left: 1.5in !important;
+    border: none !important;
+    border-radius: 0 !important;
+    box-shadow: none !important;
+    transform: none !important;
+    overflow: visible !important;
+    background: #FFFFFF !important;
+  }
+
+  .print-legal-content {
+    padding: 0 !important;
+    margin: 0 !important;
+    width: 100% !important;
+  }
+}

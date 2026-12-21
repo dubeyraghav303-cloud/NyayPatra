@@ -1,0 +1,308 @@
+rules_version = '2';
+
+// ===============================================================
+// Assumed Data Model (VakilDesk — Indian District Court Advocate PWA)
+// ===============================================================
+//
+// All advocate data is strictly isolated per Firebase Auth UID under:
+// /users/{userId}
+//
+// 1. Collection: users
+//    Document ID: {userId} (must equal request.auth.uid)
+//    Contains PII (phone, chamber address, PIN hash) — strictly owner-only read/write.
+//    Fields:
+//      - full_name_en: string (required, 0..160 chars)
+//      - full_name_hi: string (required, 0..160 chars)
+//      - bar_council_no: string (required, 0..60 chars)
+//      - chamber_address_en: string (required, 0..400 chars)
+//      - chamber_address_hi: string (required, 0..400 chars)
+//      - phone: string (required, 0..40 chars)
+//      - pin_hash: string (required, 0..128 chars)
+//      - updated_at: string (required, 0..64 chars, ISO timestamp)
+//
+// 2. Collection: users/{userId}/cases
+//    Document ID: {caseId}
+//    Case diary records — strictly owner-only.
+//    Fields:
+//      - id: number (required, 0..99999999999999, immutable)
+//      - case_number: string (required, 1..120 chars)
+//      - court_name_en: string (required, 0..240 chars)
+//      - court_name_hi: string (required, 0..240 chars)
+//      - petitioner_en: string (required, 0..240 chars)
+//      - petitioner_hi: string (required, 0..240 chars)
+//      - respondent_en: string (required, 0..240 chars)
+//      - respondent_hi: string (required, 0..240 chars)
+//      - act_section: string (required, 0..240 chars)
+//      - case_stage: string (required, 0..200 chars)
+//      - next_hearing_date: string (required, 0..32 chars)
+//      - previous_hearing_date: string (required, 0..32 chars)
+//      - client_phone: string (required, 0..40 chars)
+//      - notes: string (required, 0..8000 chars)
+//      - status: string (required, enum: 'active' | 'disposed')
+//      - created_at: string (required, 0..64 chars, immutable)
+//      - updated_at: string (required, 0..64 chars)
+//
+// 3. Collection: users/{userId}/custom_forms
+//    Document ID: {formId}
+//    Synthesized OCR court forms — strictly owner-only.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - shortCode: string (required, 0..32 chars)
+//      - nameEn: string (required, 1..160 chars)
+//      - nameHi: string (required, 0..160 chars)
+//      - courtCategory: string (required, 0..160 chars)
+//      - bodyTemplate: string (required, 0..20000 chars)
+//      - rawOcrText: string (required, 0..20000 chars)
+//      - createdAt: string (required, 0..64 chars, immutable)
+//      - autoMappedTokens: list (required, max 50 items)
+//      - extraFields: list (required, max 50 items)
+//      - detectedFields: map (optional, keys in ['caseNumber', 'courtName', 'actSection'])
+//
+// 4. Collection: users/{userId}/fee_entries
+//    Document ID: {entryId}
+//    Client fee & expense ledger — strictly owner-only.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - case_id: number (required, 0..99999999999999)
+//      - case_number: string (required, 0..120 chars)
+//      - client_name: string (required, 0..240 chars)
+//      - client_phone: string (required, 0..40 chars)
+//      - entry_type: string (required, enum: 'agreed' | 'received' | 'expense')
+//      - amount: number (required, 0..100000000)
+//      - description: string (required, 0..400 chars)
+//      - entry_date: string (required, 0..32 chars)
+//      - created_at: string (required, 0..64 chars, immutable)
+//
+// ===============================================================
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function isAuthenticated() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidList(val, maxSize) {
+      return val is list && val.size() <= maxSize;
+    }
+
+    function isValidOptionalMapString(mapData, key, maxLen) {
+      return !(key in mapData) || isValidString(mapData[key], 0, maxLen);
+    }
+
+    function isValidDetectedFields(data) {
+      return !('detectedFields' in data) || (
+        data.detectedFields is map &&
+        data.detectedFields.keys().hasOnly(['caseNumber', 'courtName', 'actSection']) &&
+        isValidOptionalMapString(data.detectedFields, 'caseNumber', 240) &&
+        isValidOptionalMapString(data.detectedFields, 'courtName', 240) &&
+        isValidOptionalMapString(data.detectedFields, 'actSection', 240)
+      );
+    }
+
+    // ===============================================================
+    // Domain Validators (Used in BOTH create and update)
+    // ===============================================================
+
+    function isValidAdvocateProfile(data) {
+      let allowedFields = [
+        'full_name_en',
+        'full_name_hi',
+        'bar_council_no',
+        'chamber_address_en',
+        'chamber_address_hi',
+        'phone',
+        'pin_hash',
+        'updated_at'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidString(data.full_name_en, 0, 160) &&
+             isValidString(data.full_name_hi, 0, 160) &&
+             isValidString(data.bar_council_no, 0, 60) &&
+             isValidString(data.chamber_address_en, 0, 400) &&
+             isValidString(data.chamber_address_hi, 0, 400) &&
+             isValidString(data.phone, 0, 40) &&
+             isValidString(data.pin_hash, 0, 128) &&
+             isValidString(data.updated_at, 0, 64);
+    }
+
+    function isValidCase(data) {
+      let allowedFields = [
+        'id',
+        'case_number',
+        'court_name_en',
+        'court_name_hi',
+        'petitioner_en',
+        'petitioner_hi',
+        'respondent_en',
+        'respondent_hi',
+        'act_section',
+        'case_stage',
+        'next_hearing_date',
+        'previous_hearing_date',
+        'client_phone',
+        'notes',
+        'status',
+        'created_at',
+        'updated_at'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             data.id is number && data.id >= 0 && data.id <= 99999999999999 &&
+             isValidString(data.case_number, 1, 120) &&
+             isValidString(data.court_name_en, 0, 240) &&
+             isValidString(data.court_name_hi, 0, 240) &&
+             isValidString(data.petitioner_en, 0, 240) &&
+             isValidString(data.petitioner_hi, 0, 240) &&
+             isValidString(data.respondent_en, 0, 240) &&
+             isValidString(data.respondent_hi, 0, 240) &&
+             isValidString(data.act_section, 0, 240) &&
+             isValidString(data.case_stage, 0, 200) &&
+             isValidString(data.next_hearing_date, 0, 32) &&
+             isValidString(data.previous_hearing_date, 0, 32) &&
+             isValidString(data.client_phone, 0, 40) &&
+             isValidString(data.notes, 0, 8000) &&
+             data.status in ['active', 'disposed'] &&
+             isValidString(data.created_at, 0, 64) &&
+             isValidString(data.updated_at, 0, 64);
+    }
+
+    function isValidCustomForm(data) {
+      let requiredFields = [
+        'id',
+        'shortCode',
+        'nameEn',
+        'nameHi',
+        'courtCategory',
+        'bodyTemplate',
+        'rawOcrText',
+        'createdAt',
+        'autoMappedTokens',
+        'extraFields'
+      ];
+      let allowedFields = [
+        'id',
+        'shortCode',
+        'nameEn',
+        'nameHi',
+        'courtCategory',
+        'bodyTemplate',
+        'rawOcrText',
+        'createdAt',
+        'autoMappedTokens',
+        'extraFields',
+        'detectedFields'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             isValidString(data.shortCode, 0, 32) &&
+             isValidString(data.nameEn, 1, 160) &&
+             isValidString(data.nameHi, 0, 160) &&
+             isValidString(data.courtCategory, 0, 160) &&
+             isValidString(data.bodyTemplate, 0, 20000) &&
+             isValidString(data.rawOcrText, 0, 20000) &&
+             isValidString(data.createdAt, 0, 64) &&
+             isValidList(data.autoMappedTokens, 50) &&
+             isValidList(data.extraFields, 50) &&
+             isValidDetectedFields(data);
+    }
+
+    function isValidFeeEntry(data) {
+      let allowedFields = [
+        'id',
+        'case_id',
+        'case_number',
+        'client_name',
+        'client_phone',
+        'entry_type',
+        'amount',
+        'description',
+        'entry_date',
+        'created_at'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(allowedFields) &&
+             isValidString(data.id, 1, 128) &&
+             data.case_id is number && data.case_id >= 0 && data.case_id <= 99999999999999 &&
+             isValidString(data.case_number, 0, 120) &&
+             isValidString(data.client_name, 0, 240) &&
+             isValidString(data.client_phone, 0, 40) &&
+             data.entry_type in ['agreed', 'received', 'expense'] &&
+             data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
+             isValidString(data.description, 0, 400) &&
+             isValidString(data.entry_date, 0, 32) &&
+             isValidString(data.created_at, 0, 64);
+    }
+
+    // ===============================================================
+    // Collection Rules (Strictly Per-Advocate Isolated)
+    // ===============================================================
+
+    match /users/{userId} {
+      allow read: if isOwner(userId);
+      allow create: if isOwner(userId) && isValidAdvocateProfile(request.resource.data);
+      allow update: if isOwner(userId) && isValidAdvocateProfile(request.resource.data);
+      allow delete: if isOwner(userId);
+
+      match /cases/{caseId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCase(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['id', 'created_at']) &&
+                         isValidCase(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /custom_forms/{formId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidCustomForm(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['id', 'createdAt']) &&
+                         isValidCustomForm(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+
+      match /fee_entries/{entryId} {
+        allow read: if isOwner(userId);
+        allow create: if isOwner(userId) && isValidFeeEntry(request.resource.data);
+        allow update: if isOwner(userId) &&
+                         areImmutableFieldsUnchanged(['id', 'created_at']) &&
+                         isValidFeeEntry(request.resource.data);
+        allow delete: if isOwner(userId);
+      }
+    }
+
+    // ===============================================================
+    // Default Deny Catch-All
+    // ===============================================================
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

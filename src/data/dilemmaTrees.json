@@ -1,0 +1,339 @@
+{
+  "trees": [
+    {
+      "id": "client_absent",
+      "title_en": "Accused / Client Absent on Hearing Date",
+      "title_hi": "सुनवाई तिथि पर अभियुक्त / पक्षकार की अनुपस्थिति",
+      "category_en": "Criminal Trial / Attendance",
+      "category_hi": "आपराधिक विचारण / उपस्थिति",
+      "startNodeId": "q1",
+      "nodes": {
+        "q1": {
+          "type": "question",
+          "prompt_en": "What is the nature of the offence and current bail status of the accused?",
+          "prompt_hi": "अपराध की प्रकृति एवं अभियुक्त की वर्तमान जमानत स्थिति क्या है?",
+          "options": [
+            {
+              "label_en": "Bailable offence (or accused already on regular bail) — routine stage",
+              "label_hi": "जमानतीय अपराध (या अभियुक्त पूर्व से जमानत पर है) — सामान्य चरण",
+              "nextNodeId": "res_bailable"
+            },
+            {
+              "label_en": "Non-bailable offence / Crucial stage (Charge framing, 351 BNSS statement, or Judgment)",
+              "label_hi": "अजमानतीय अपराध / महत्वपूर्ण चरण (आरोप विरचन, धारा 351 बीएनएसएस कथन या निर्णय)",
+              "nextNodeId": "res_non_bailable"
+            }
+          ]
+        },
+        "res_bailable": {
+          "type": "terminal",
+          "headline_en": "File Haziri Maafi (Exemption from Personal Attendance) for Today",
+          "headline_hi": "आज की तिथि हेतु हाजिरी माफी (व्यक्तिगत उपस्थिति से छूट) आवेदन प्रस्तुत करें",
+          "provision_en": "Section 355 BNSS, 2023 (Old Section 317 CrPC) r/w Section 228 BNSS (Old Sec. 205 CrPC)",
+          "provision_hi": "धारा 355 भारतीय नागरिक सुरक्षा संहिता (बीएनएसएस), 2023 (पूर्व धारा 317 दं.प्र.सं.) सहपठित धारा 228 बीएनएसएस",
+          "steps_en": [
+            "Draft a concise Haziri Maafi application stating the genuine cause of absence (medical, travel, or unavoidable family reason) for today's date only.",
+            "Include an explicit undertaking that the accused's identity is not disputed and evidence/proceedings may continue in the presence of counsel.",
+            "Affix the requisite court fee stamp (as per MP/UP Court Fees schedule) and file before the case is called out on board.",
+            "Ensure counsel remains physically present at call-out to prevent forfeiture of bail bonds or issuance of NBW."
+          ],
+          "steps_hi": [
+            "केवल आज की पेशी तिथि हेतु अनुपस्थिति के वास्तविक कारण (अस्वस्थता, यात्रा या अपरिहार्य कारण) का उल्लेख करते हुए संक्षिप्त हाजिरी माफी आवेदन तैयार करें।",
+            "आवेदन में स्पष्ट वचनपत्र लिखें कि अभियुक्त की पहचान विवादित नहीं है तथा अधिवक्ता की उपस्थिति में कार्यवाही जारी रहने पर कोई आपत्ति नहीं है।",
+            "म.प्र./उ.प्र. नियम अनुसार आवश्यक कोर्ट फीस स्टाम्प लगाकर पुकार से पूर्व न्यायालय में प्रस्तुत करें।",
+            "पुकार के समय अधिवक्ता स्वयं उपस्थित रहें ताकि जमानत मुचलका जब्त न हो या गिरफ्तारी वारंट जारी न हो।"
+          ],
+          "recommendedTemplateId": "haziri_maafi"
+        },
+        "res_non_bailable": {
+          "type": "terminal",
+          "headline_en": "Urgent Haziri Maafi with Supporting Proof + Protective Undertaking",
+          "headline_hi": "प्रमाण-सहित अत्यावश्यक हाजिरी माफी आवेदन एवं उपस्थिति वचनपत्र",
+          "provision_en": "Section 355 BNSS, 2023 (Old Sec. 317 CrPC) & Section 72–73 BNSS (Warrant Recall Safeguard)",
+          "provision_hi": "धारा 355 बीएनएसएस, 2023 (पूर्व धारा 317 दं.प्र.सं.) एवं धारा 72–73 बीएनएसएस (वारंट निरस्तीकरण सुरक्षा)",
+          "steps_en": [
+            "Attach documentary proof of inability to attend (medical prescription, hospital slip, or travel ticket) along with the Haziri Maafi application.",
+            "State clearly that personal presence will be ensured positively on the very next date fixed for Charge / Section 351 BNSS / Judgment.",
+            "If the Court is disinclined and issues an NBW, immediately prepare a Warrant Recall / Cancellation application under Section 72(2) BNSS for the next working day with the accused physically present.",
+            "Record the exact order-sheet note and inform the client immediately via WhatsApp."
+          ],
+          "steps_hi": [
+            "हाजिरी माफी आवेदन के साथ अनुपस्थिति का दस्तावेज़ी प्रमाण (चिकित्सा पर्ची, अस्पताल स्लिप या यात्रा टिकट) अनिवार्य रूप से संलग्न करें।",
+            "स्पष्ट रूप से लिखें कि आरोप विरचन / धारा 351 बीएनएसएस / निर्णय की अगली नियत तिथि पर अभियुक्त अनिवार्यतः व्यक्तिगत रूप से उपस्थित रहेगा।",
+            "यदि न्यायालय आवेदन अस्वीकार कर गिरफ्तारी वारंट जारी करे, तो अगले कार्यदिवस पर अभियुक्त की व्यक्तिगत उपस्थिति के साथ धारा 72(2) बीएनएसएस के अंतर्गत वारंट निरस्तीकरण आवेदन प्रस्तुत करें।",
+            "ऑर्डर-शीट की सटीक टिप्पणी नोट करें एवं पक्षकार को तुरंत व्हाट्सएप द्वारा सूचित करें।"
+          ],
+          "recommendedTemplateId": "haziri_maafi"
+        }
+      }
+    },
+    {
+      "id": "certified_copy",
+      "title_en": "Need Certified Copy of Court Order Urgently",
+      "title_hi": "न्यायालय के आदेश की प्रमाणित प्रति (नकल) अतिशीघ्र चाहिए",
+      "category_en": "Copying Section / Filing",
+      "category_hi": "नकल शाखा / फाइलिंग",
+      "startNodeId": "q1",
+      "nodes": {
+        "q1": {
+          "type": "question",
+          "prompt_en": "Are you applying on behalf of a party on record, and is the copy needed urgently (e.g., for Bail/Appeal/Stay)?",
+          "prompt_hi": "क्या आप अभिलेख पर दर्ज पक्षकार की ओर से आवेदन कर रहे हैं और क्या प्रति अतिशीघ्र (जमानत/अपील/स्थगन हेतु) आवश्यक है?",
+          "options": [
+            {
+              "label_en": "Yes — Party on record, Urgent (Atishighra) copy required",
+              "label_hi": "हाँ — दर्ज पक्षकार हेतु अतिशीघ्र (Urgent) प्रमाणित प्रति चाहिए",
+              "nextNodeId": "res_urgent"
+            },
+            {
+              "label_en": "Third party / Non-party seeking certified copy of judicial order",
+              "label_hi": "अन्य व्यक्ति / गैर-पक्षकार द्वारा न्यायिक आदेश की नकल का आवेदन",
+              "nextNodeId": "res_third_party"
+            }
+          ]
+        },
+        "res_urgent": {
+          "type": "terminal",
+          "headline_en": "File Urgent Nakal Arji (Copying Application) at District Copying Section",
+          "headline_hi": "जिला नकल शाखा में अतिशीघ्र (Urgent) नकल अर्जी प्रस्तुत करें",
+          "provision_en": "MP Civil/Criminal Court Rules (Copying Chapter) / UP General Rules (Civil & Criminal) — Urgent Folio Fee",
+          "provision_hi": "म.प्र. सिविल/दांडिक न्यायालय नियम (नकल अध्याय) / उ.प्र. सामान्य नियम — अतिशीघ्र नकल शुल्क",
+          "steps_en": [
+            "Verify exact Case Number, Court Name, Date of Order, and whether the file is currently in the Court Ahlmad room or Record Room.",
+            "Fill the Nakal Arji specifying exact documents required (e.g., Order-sheet dated ___, Bail Order, FIR, or Charge-sheet pages).",
+            "Mark 'URGENT / अतिशीघ्र' prominently at the top and affix urgent copying court-fee stamps plus folio sheets as per local District Bar practice.",
+            "Collect the Copying Slip / Token Number and track folio deficit notice next morning at the Copying Counter."
+          ],
+          "steps_hi": [
+            "सटीक प्रकरण क्रमांक, न्यायालय का नाम, आदेश दिनांक तथा यह जाँच लें कि मूल पत्रावली कोर्ट अहलमद के पास है या रिकॉर्ड रूम में।",
+            "नकल अर्जी में वांछित दस्तावेज़ों का स्पष्ट विवरण लिखें (जैसे दिनांक ___ की ऑर्डर-शीट, जमानत आदेश, प्राथमिकी या चालान)।",
+            "शीर्ष पर स्पष्ट रूप से 'अतिशीघ्र / URGENT' अंकित करें तथा स्थानीय जिला नियम अनुसार अतिशीघ्र कोर्ट फीस स्टाम्प व फ़ोलियो संलग्न करें।",
+            "नकल शाखा से रसीद / टोकन क्रमांक प्राप्त करें एवं अगले प्रातः अतिरिक्त शुल्क (Deficit Folio) की सूचना जाँचें।"
+          ],
+          "recommendedTemplateId": "nakal_arji"
+        },
+        "res_third_party": {
+          "type": "terminal",
+          "headline_en": "File Nakal Arji Accompanied by Affidavit Explaining Sufficient Cause",
+          "headline_hi": "पर्याप्त कारण दर्शाते हुए शपथपत्र सहित नकल अर्जी प्रस्तुत करें",
+          "provision_en": "Section 76–77 Bharatiya Sakshya Adhiniyam (BSA), 2023 (Public Documents) & Local High Court Copying Rules",
+          "provision_hi": "धारा 76–77 भारतीय साक्ष्य अधिनियम (बीएसए), 2023 (लोक दस्तावेज़) एवं स्थानीय उच्च न्यायालय नकल नियम",
+          "steps_en": [
+            "Prepare the Nakal Arji specifying that the applicant is a non-party seeking a certified copy of a public judicial order/judgment.",
+            "Attach a short sworn affidavit stating the bonafide purpose for which the certified copy is required.",
+            "Obtain the Presiding Officer's permission endorsement on the application before submitting it to the Copying Section.",
+            "Pay the requisite copying fee and retain the counter receipt."
+          ],
+          "steps_hi": [
+            "नकल अर्जी में स्पष्ट उल्लेख करें कि आवेदक गैर-पक्षकार है और लोक न्यायिक आदेश/निर्णय की प्रमाणित प्रति चाहता है।",
+            "नकल प्राप्ति के सद्भावपूर्ण उद्देश्य का उल्लेख करते हुए संक्षिप्त शपथपत्र संलग्न करें।",
+            "नकल शाखा में जमा करने से पूर्व पीठासीन अधिकारी से अनुमति का पृष्ठांकन (Permission) प्राप्त करें।",
+            "निर्धारित नकल शुल्क जमा कर रसीद सुरक्षित रखें।"
+          ],
+          "recommendedTemplateId": "nakal_arji"
+        }
+      }
+    },
+    {
+      "id": "repeated_adjournments",
+      "title_en": "Opposite Party Taking Repeated Adjournments",
+      "title_hi": "विपक्षी पक्ष द्वारा बार-बार स्थगन (तारीख) लिया जाना",
+      "category_en": "Trial Control / Delay Objection",
+      "category_hi": "विचारण नियंत्रण / विलंब आपत्ति",
+      "startNodeId": "q1",
+      "nodes": {
+        "q1": {
+          "type": "question",
+          "prompt_en": "Is this a Civil Suit (CPC) or a Criminal Trial (BNSS)?",
+          "prompt_hi": "क्या यह दीवानी वाद (CPC) है या आपराधिक विचारण (BNSS)?",
+          "options": [
+            {
+              "label_en": "Civil Suit / Execution / Misc. Civil (CPC)",
+              "label_hi": "दीवानी वाद / निष्पादन / विविध सिविल प्रकरण (CPC)",
+              "nextNodeId": "res_civil_adj"
+            },
+            {
+              "label_en": "Criminal Trial / Magistrate or Sessions Case (BNSS)",
+              "label_hi": "आपराधिक प्रकरण / मजिस्ट्रेट या सत्र न्यायालय (BNSS)",
+              "nextNodeId": "res_criminal_adj"
+            }
+          ]
+        },
+        "res_civil_adj": {
+          "type": "terminal",
+          "headline_en": "Object Under Order 17 Rule 1 CPC — Press for Heavy Cost or Closure of Right",
+          "headline_hi": "आदेश 17 नियम 1 सीपीसी के अंतर्गत आपत्ति — हर्जाना या अवसर समाप्त करने की माँग",
+          "provision_en": "Order XVII Rule 1 & Rule 2, Code of Civil Procedure, 1908 (Proviso limiting adjournments to three)",
+          "provision_hi": "आदेश 17 नियम 1 व नियम 2, सिविल प्रक्रिया संहिता, 1908 (अधिकतम तीन स्थगन की सीमा)",
+          "steps_en": [
+            "Point out on record the exact prior order-sheet dates on which the opposite party already availed adjournments (exceeding the 3-adjournment statutory cap).",
+            "Oppose routine adjournment orally and file a short written objection / reply requesting either closure of their evidence/right or imposition of compensatory costs under Section 35B CPC.",
+            "Request the Court to record 'Last Opportunity (अंतिम अवसर)' explicitly in today's order-sheet.",
+            "If seeking a short date yourself for valid reasons, use the structured Adjournment Application slot."
+          ],
+          "steps_hi": [
+            "अभिलेख पर पूर्व की उन सटीक ऑर्डर-शीट तिथियों का उल्लेख करें जिन पर विपक्षी पहले ही स्थगन (3 स्थगन की वैधानिक सीमा से अधिक) ले चुका है।",
+            "सामान्य स्थगन का मौखिक व लिखित विरोध करें तथा धारा 35B सीपीसी के तहत हर्जाना अधिरोपित करने या साक्ष्य/जवाब का अवसर समाप्त करने का निवेदन करें।",
+            "न्यायालय से आज की ऑर्डर-शीट में स्पष्ट रूप से 'अंतिम अवसर (Last Opportunity)' लेखबद्ध करने का अनुरोध करें।",
+            "यदि स्वयं किसी उचित कारण से स्थगन आवश्यक हो, तो नीचे दिए गए स्थगन प्रार्थना पत्र प्रारूप का उपयोग करें।"
+          ],
+          "recommendedTemplateId": "adjournment"
+        },
+        "res_criminal_adj": {
+          "type": "terminal",
+          "headline_en": "Invoke Section 346 BNSS (Old Sec. 309 CrPC) — Day-to-Day Trial & Cost",
+          "headline_hi": "धारा 346 बीएनएसएस (पूर्व धारा 309 दं.प्र.सं.) के अंतर्गत आपत्ति एवं शीघ्र विचारण निवेदन",
+          "provision_en": "Section 346(2) BNSS, 2023 (Old Section 309 CrPC) — Maximum two adjournments with recorded reasons",
+          "provision_hi": "धारा 346(2) बीएनएसएस, 2023 (पूर्व धारा 309 दं.प्र.सं.) — कारण लेखबद्ध करते हुए अधिकतम दो स्थगन",
+          "steps_en": [
+            "Submit that under Section 346(2) BNSS, when witnesses are in attendance, no adjournment shall be granted without special reasons recorded in writing.",
+            "Remind the Court of the new BNSS proviso capping adjournments to not more than two where circumstances are beyond a party's control.",
+            "Press for witness examination-in-chief to be recorded today or for imposition of witness expenses/costs on the delaying party.",
+            "Keep a formal Adjournment / Objection memo ready for the court file."
+          ],
+          "steps_hi": [
+            "न्यायालय के समक्ष निवेदन करें कि धारा 346(2) बीएनएसएस के अनुसार साक्षी उपस्थित होने पर विशेष लिखित कारणों के बिना स्थगन नहीं दिया जा सकता।",
+            "बीएनएसएस के नए प्रावधान का हवाला दें जो नियंत्रण से बाहर की परिस्थितियों में भी अधिकतम दो स्थगन की सीमा तय करता है।",
+            "उपस्थित गवाह का मुख्य परीक्षण आज ही दर्ज करने अथवा विलंबकारी पक्ष पर गवाह व्यय/हर्जाना लगाने का आग्रह करें।",
+            "पत्रावली हेतु औपचारिक स्थगन / आपत्ति पत्र तैयार रखें।"
+          ],
+          "recommendedTemplateId": "adjournment"
+        }
+      }
+    },
+    {
+      "id": "new_evidence",
+      "title_en": "Filing New Documentary Evidence Mid-Trial",
+      "title_hi": "विचारण के मध्य नए दस्तावेज़ी साक्ष्य प्रस्तुत करना",
+      "category_en": "Evidence / Documents",
+      "category_hi": "साक्ष्य / दस्तावेज़ सूची",
+      "startNodeId": "q1",
+      "nodes": {
+        "q1": {
+          "type": "question",
+          "prompt_en": "What type of documentary evidence are you producing on record?",
+          "prompt_hi": "आप अभिलेख पर किस प्रकार के दस्तावेज़ी साक्ष्य प्रस्तुत कर रहे हैं?",
+          "options": [
+            {
+              "label_en": "Original physical documents (Agreements, Receipts, Medical/Revenue records)",
+              "label_hi": "मूल भौतिक दस्तावेज़ (अनुबंध, रसीद, चिकित्सा/राजस्व अभिलेख)",
+              "nextNodeId": "res_physical"
+            },
+            {
+              "label_en": "Electronic records (WhatsApp chats, CCTV, Call logs, Emails, Bank PDFs)",
+              "label_hi": "इलेक्ट्रॉनिक अभिलेख (व्हाट्सएप चैट, सीसीटीवी, ईमेल, बैंक पीडीएफ)",
+              "nextNodeId": "res_electronic"
+            }
+          ]
+        },
+        "res_physical": {
+          "type": "terminal",
+          "headline_en": "File Fehrist (List of Documents) with Leave Application if Post-Issues",
+          "headline_hi": "फेहरिस्त (दस्तावेज़ सूची) प्रस्तुत करें — वाद-प्रश्न के पश्चात होने पर अनुमति आवेदन सहित",
+          "provision_en": "Order VII Rule 14(3) / Order VIII Rule 1A(3) CPC (Civil) or Section 265/266 BNSS (Criminal) & BSA 2023",
+          "provision_hi": "आदेश 7 नियम 14(3) / आदेश 8 नियम 1A(3) सीपीसी (सिविल) या धारा 265/266 बीएनएसएस (आपराधिक)",
+          "steps_en": [
+            "Prepare a serially numbered Fehrist (List of Documents) stating document description, date, original/copy status, and page count.",
+            "If filing after framing of issues in a Civil suit, accompany the Fehrist with a formal application explaining why the document could not be produced earlier.",
+            "Serve an advance copy of the Fehrist and all annexures to the opposite counsel and obtain receiving endorsement.",
+            "Keep originals ready for inspection and exhibition during witness examination."
+          ],
+          "steps_hi": [
+            "क्रमांकित फेहरिस्त (दस्तावेज़ सूची) तैयार करें जिसमें प्रत्येक दस्तावेज़ का विवरण, दिनांक, मूल/छायाप्रति स्थिति एवं पृष्ठ संख्या अंकित हो।",
+            "सिविल वाद में वाद-प्रश्न विरचन के बाद प्रस्तुति हेतु विलंब का कारण दर्शाते हुए अनुमति आवेदन संलग्न करें।",
+            "विपक्षी अधिवक्ता को फेहरिस्त व संलग्नकों की अग्रिम प्रति देकर पावती (Receiving) प्राप्त करें।",
+            "साक्षी परीक्षण के दौरान प्रदर्श (Exhibit) अंकित कराने हेतु मूल दस्तावेज़ साथ रखें।"
+          ],
+          "recommendedTemplateId": "fehrist"
+        },
+        "res_electronic": {
+          "type": "terminal",
+          "headline_en": "File Fehrist Accompanied by Mandatory Section 63 BSA, 2023 Certificate",
+          "headline_hi": "अनिवार्य धारा 63 बीएसए, 2023 प्रमाणपत्र के साथ फेहरिस्त प्रस्तुत करें",
+          "provision_en": "Section 63 Bharatiya Sakshya Adhiniyam (BSA), 2023 (Old Section 65B Indian Evidence Act) — Hash & Part A/B Schedule",
+          "provision_hi": "धारा 63 भारतीय साक्ष्य अधिनियम (बीएसए), 2023 (पूर्व धारा 65B साक्ष्य अधिनियम) — हैश मान एवं अनुसूची प्रमाणपत्र",
+          "steps_en": [
+            "List every printout, pen drive, or CD distinctly in the Fehrist with exact file names and dates.",
+            "Attach a compliant Section 63(4) BSA, 2023 Certificate in the prescribed Schedule format (Part A by party/custodian + Part B by expert where applicable, including device details and hash value).",
+            "Seal the storage media (CD/pen drive) in a labelled envelope mentioning the Case Number and Court Name.",
+            "Deliver a complete copy set to the opposite side and note receiving on the Fehrist."
+          ],
+          "steps_hi": [
+            "फेहरिस्त में प्रत्येक प्रिंटआउट, पेन ड्राइव या सीडी का फ़ाइल नाम व दिनांक सहित पृथक विवरण दर्ज करें।",
+            "निर्धारित अनुसूची प्रारूप में धारा 63(4) बीएसए, 2023 का प्रमाणपत्र (डिवाइस विवरण एवं हैश मान सहित भाग-क व आवश्यकतानुसार भाग-ख) अनिवार्यतः संलग्न करें।",
+            "सीडी/पेन ड्राइव को प्रकरण क्र. एवं न्यायालय का नाम लिखे सीलबंद लिफाफे में प्रस्तुत करें।",
+            "विपक्षी पक्ष को संपूर्ण प्रति उपलब्ध कराकर फेहरिस्त पर पावती अंकित कराएँ।"
+          ],
+          "recommendedTemplateId": "fehrist"
+        }
+      }
+    },
+    {
+      "id": "new_counsel",
+      "title_en": "Newly Engaged Counsel Appearing for the First Time",
+      "title_hi": "नवनियुक्त अधिवक्ता द्वारा प्रथम बार उपस्थिति",
+      "category_en": "Appearance / Engagement",
+      "category_hi": "उपस्थिति / वकालतनामा",
+      "startNodeId": "q1",
+      "nodes": {
+        "q1": {
+          "type": "question",
+          "prompt_en": "Was another advocate previously on record for this client in the same case?",
+          "prompt_hi": "क्या इस प्रकरण में पक्षकार की ओर से पूर्व में कोई अन्य अधिवक्ता अभिलेख पर दर्ज थे?",
+          "options": [
+            {
+              "label_en": "No — First appearance for the party in this case",
+              "label_hi": "नहीं — प्रकरण में पक्षकार की ओर से यह प्रथम उपस्थिति है",
+              "nextNodeId": "res_fresh"
+            },
+            {
+              "label_en": "Yes — Replacing a previously engaged advocate",
+              "label_hi": "हाँ — पूर्व में नियुक्त अधिवक्ता के स्थान पर उपस्थिति",
+              "nextNodeId": "res_change"
+            }
+          ]
+        },
+        "res_fresh": {
+          "type": "terminal",
+          "headline_en": "File Fresh Vakalatnama with Advocate Welfare Stamp & Bar Enrollment Details",
+          "headline_hi": "अधिवक्ता कल्याण स्टाम्प एवं पंजीयन विवरण सहित नया वकालतनामा दाखिल करें",
+          "provision_en": "Order III Rule 4 CPC (Civil) / Section 340 BNSS (Criminal) & Advocates Welfare Fund Act",
+          "provision_hi": "आदेश 3 नियम 4 सीपीसी (सिविल) / धारा 340 बीएनएसएस (आपराधिक) एवं अधिवक्ता कल्याण निधि अधिनियम",
+          "steps_en": [
+            "Obtain the client's signature/thumb impression on the Vakalatnama and sign the acceptance endorsement with your Bar Council Enrollment Number, office address, and phone.",
+            "Affix the mandatory State Bar Council Advocate Welfare Stamp (MP / UP Welfare Ticket) and requisite court-fee stamp.",
+            "If the client is in judicial custody, have the Vakalatnama attested by the Jail Superintendent or file a Memo of Appearance first.",
+            "Inspect the court file (Muaina) immediately after filing Vakalatnama to note all pending applications and next stage."
+          ],
+          "steps_hi": [
+            "वकालतनामे पर पक्षकार के हस्ताक्षर/अंगूठा निशान लें तथा अपना राज्य बार काउंसिल पंजीयन क्र., कार्यालय पता व मोबाइल नंबर सहित स्वीकृति हस्ताक्षर करें।",
+            "अनिवार्य राज्य अधिवक्ता कल्याण स्टाम्प (MP / UP वेलफेयर टिकट) एवं निर्धारित कोर्ट फीस स्टाम्प चस्पा करें।",
+            "यदि पक्षकार न्यायिक अभिरक्षा (जेल) में है, तो जेल अधीक्षक से वकालतनामा प्रमाणित कराएँ अथवा प्रारंभ में मेमो ऑफ़ अपीयरेंस दाखिल करें।",
+            "वकालतनामा दाखिल करने के उपरांत तुरंत पत्रावली का मुआयना कर लंबित आवेदनों व अगले चरण की जानकारी नोट करें।"
+          ],
+          "recommendedTemplateId": "vakalatnama"
+        },
+        "res_change": {
+          "type": "terminal",
+          "headline_en": "Obtain Prior Counsel's NOC (No Objection) Before Filing New Vakalatnama",
+          "headline_hi": "नया वकालतनामा दाखिल करने से पूर्व पिछले अधिवक्ता से अनापत्ति (NOC) प्राप्त करें",
+          "provision_en": "Order III Rule 4(2) CPC & Bar Council of India Rules (Chapter II, Section II — Duty to Colleagues)",
+          "provision_hi": "आदेश 3 नियम 4(2) सीपीसी एवं बार काउंसिल ऑफ़ इंडिया नियम (अध्याय II — सहकर्मी अधिवक्ता के प्रति कर्तव्य)",
+          "steps_en": [
+            "Obtain a written 'No Objection' endorsement signed by the previous advocate directly on the new Vakalatnama.",
+            "If the previous advocate is unavailable or withholds NOC despite fee settlement, file a short application seeking leave of the Court under Order III Rule 4(2) CPC / inherent powers stating reasons.",
+            "Affix the requisite Advocate Welfare Stamp and Court Fee Stamp on the fresh Vakalatnama.",
+            "Once taken on record, apply for certified copies of any missing order-sheets if needed."
+          ],
+          "steps_hi": [
+            "नए वकालतनामे पर पूर्व अधिवक्ता के हस्ताक्षरित 'अनापत्ति (No Objection)' पृष्ठांकन प्राप्त करें।",
+            "यदि पूर्व अधिवक्ता उपलब्ध न हों या शुल्क निपटान के बाद भी अनापत्ति न दें, तो कारण दर्शाते हुए आदेश 3 नियम 4(2) सीपीसी के अंतर्गत न्यायालय की अनुमति हेतु संक्षिप्त आवेदन प्रस्तुत करें।",
+            "नए वकालतनामे पर निर्धारित अधिवक्ता कल्याण स्टाम्प व कोर्ट फीस स्टाम्प चस्पा करें।",
+            "अभिलेख पर दर्ज होने के पश्चात आवश्यक ऑर्डर-शीट की नकल हेतु आवेदन करें।"
+          ],
+          "recommendedTemplateId": "vakalatnama"
+        }
+      }
+    }
+  ]
+}
