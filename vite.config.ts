@@ -59,6 +59,17 @@ export default defineConfig(({ mode }) => {
         },
       }),
     ],
+    build: {
+      rollupOptions: {
+        output: {
+          manualChunks: {
+            firebase: ['firebase/app', 'firebase/auth', 'firebase/firestore'],
+            three: ['three'],
+            sanscript: ['@indic-transliteration/sanscript'],
+          },
+        },
+      },
+    },
     clearScreen: false,
     server: {
       port: 1420,

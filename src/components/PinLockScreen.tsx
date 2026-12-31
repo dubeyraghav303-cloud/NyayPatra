@@ -25,7 +25,32 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
   const [verified, setVerified] = useState(false);
   const [focused, setFocused] = useState(false);
   const [shaking, setShaking] = useState(false);
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [lockoutUntil, setLockoutUntil] = useState<number>(0);
+  const [lockoutRemaining, setLockoutRemaining] = useState<number>(0);
+  const [isDefaultPin, setIsDefaultPin] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    let active = true;
+    void hashPin('1234').then((defaultHash) => {
+      if (active) setIsDefaultPin(!profile.pin_hash || profile.pin_hash === defaultHash);
+    });
+    return () => { active = false; };
+  }, [profile.pin_hash]);
+
+  useEffect(() => {
+    if (lockoutUntil <= Date.now()) {
+      setLockoutRemaining(0);
+      return;
+    }
+    const id = window.setInterval(() => {
+      const rem = Math.max(0, Math.ceil((lockoutUntil - Date.now()) / 1000));
+      setLockoutRemaining(rem);
+      if (rem === 0) window.clearInterval(id);
+    }, 250);
+    return () => window.clearInterval(id);
+  }, [lockoutUntil]);
 
   const triggerShake = () => {
     setShaking(false);
@@ -34,6 +59,14 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
 
   const verifyPin = useCallback(
     async (candidate: string) => {
+      if (lockoutUntil > Date.now()) {
+        setError(
+          isHi
+            ? `अनेक गलत प्रयास। ${Math.ceil((lockoutUntil - Date.now()) / 1000)} सेकंड प्रतीक्षा करें।`
+            : `Too many wrong attempts. Wait ${Math.ceil((lockoutUntil - Date.now()) / 1000)}s.`,
+        );
+        return;
+      }
       if (candidate.trim().length !== 4) {
         setError(t('pin.invalid'));
         triggerShake();
@@ -44,13 +77,28 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
       setError('');
       try {
         const enteredHash = await hashPin(candidate);
-        if (!profile.pin_hash || enteredHash === profile.pin_hash) {
+        if (profile.pin_hash && enteredHash === profile.pin_hash) {
+          setFailedAttempts(0);
+          setVerified(true);
+          window.setTimeout(() => {
+            onUnlock(false);
+          }, 280);
+        } else if (!profile.pin_hash && candidate === '1234') {
           setVerified(true);
           window.setTimeout(() => {
             onUnlock(false);
           }, 280);
         } else {
-          setError(t('pin.invalid'));
+          const nextFails = failedAttempts + 1;
+          setFailedAttempts(nextFails);
+          if (nextFails >= 5) {
+            setLockoutUntil(Date.now() + 30_000);
+            setLockoutRemaining(30);
+            setFailedAttempts(0);
+            setError(isHi ? '5 गलत प्रयास — 30 सेकंड के लिए लॉक।' : '5 wrong attempts — locked for 30 seconds.');
+          } else {
+            setError(`${t('pin.invalid')} (${5 - nextFails} ${isHi ? 'प्रयास शेष' : 'left'})`);
+          }
           setPin('');
           triggerShake();
           inputRef.current?.focus();
@@ -59,7 +107,7 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
         setChecking(false);
       }
     },
-    [onUnlock, profile.pin_hash, t],
+    [failedAttempts, isHi, lockoutUntil, onUnlock, profile.pin_hash, t],
   );
 
   useEffect(() => {
@@ -128,9 +176,11 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                 <label htmlFor="security-pin" className="text-xs font-medium text-[#3A3A36]">
                   {isHi ? '4-अंकीय सुरक्षा पिन' : '4-Digit Security PIN'}
                 </label>
-                <span className="text-[11px] text-[#6E6E68] tabular-nums-strict">
-                  {t('pin.defaultHint')}
-                </span>
+                {isDefaultPin && (
+                  <span className="text-[11px] text-[#6E6E68] tabular-nums-strict">
+                    {t('pin.defaultHint')}
+                  </span>
+                )}
               </div>
 
               <div
@@ -206,8 +256,8 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
             <div className="space-y-2.5">
               <button
                 type="submit"
-                disabled={checking || verified}
-                className={`h-10 w-full rounded-[2px] px-4 text-sm font-medium text-white disabled:opacity-70 ${
+                disabled={checking || verified || lockoutRemaining > 0}
+                className={`h-10 w-full rounded-[3px] px-4 text-sm font-medium text-white disabled:opacity-70 ${
                   verified ? 'bg-[#14532D]' : 'bg-[#141413] hover:bg-[#2A2A28]'
                 }`}
               >
@@ -215,17 +265,21 @@ export const PinLockScreen: React.FC<PinLockScreenProps> = ({
                   ? isHi
                     ? 'सत्यापित...'
                     : 'Verified — Opening...'
-                  : t('pin.unlock')}
+                  : lockoutRemaining > 0
+                    ? isHi ? `${lockoutRemaining} सेकंड प्रतीक्षा करें` : `Locked (${lockoutRemaining}s)`
+                    : t('pin.unlock')}
               </button>
 
-              <button
-                type="button"
-                disabled={verified}
-                onClick={() => onUnlock(true)}
-                className="h-10 w-full rounded-[2px] border border-[#D1D1CA] bg-white px-4 text-sm font-medium text-[#141413] hover:border-[#141413] hover:bg-[#F7F7F5]"
-              >
-                {t('pin.skipDemo')}
-              </button>
+              {isDefaultPin && (
+                <button
+                  type="button"
+                  disabled={verified}
+                  onClick={() => onUnlock(true)}
+                  className="h-10 w-full rounded-[3px] border border-[#D1D1CA] bg-white px-4 text-sm font-medium text-[#141413] hover:border-[#141413] hover:bg-[#F7F7F5]"
+                >
+                  {t('pin.skipDemo')}
+                </button>
+              )}
             </div>
           </form>
 

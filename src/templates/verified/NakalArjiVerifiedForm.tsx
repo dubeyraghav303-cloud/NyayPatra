@@ -139,10 +139,10 @@ export const NakalArjiVerifiedForm: React.FC<NakalArjiVerifiedFormProps> = ({
             {/* Row 4: Case Date/Year + Final Order Date */}
             <tr className="border-b border-[#141413]">
               <td className="border-r border-[#141413] px-1.5 py-1 font-semibold">
-                प्रकरण दिनांक एवं वर्ष
+                प्रकरण संस्थित वर्ष
               </td>
               <td className="w-[24%] border-r border-[#141413] px-2 py-1 font-semibold tabular-nums-strict">
-                {fields.caseNumber || caseYear}
+                {caseYear}
               </td>
               <td className="w-[26%] border-r border-[#141413] px-1.5 py-1 font-semibold">
                 अंतिम आदेश/निर्णय दिनांक

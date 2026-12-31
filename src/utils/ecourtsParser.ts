@@ -1,5 +1,4 @@
 import type { NewCaseInput } from '../types/models';
-import { getTodayIso } from './whatsapp';
 
 export interface ParsedEcourtsCase extends NewCaseInput {
   cnr: string;
@@ -99,26 +98,62 @@ function resolveCourtFromCnr(cnr: string): { en: string; hi: string } {
 }
 
 function normalizeDateToIso(raw: string): string {
-  if (!raw) return getTodayIso();
+  if (!raw) return '';
   const trimmed = raw.trim();
-  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) {
+    const [y, m, d] = trimmed.split('-').map(Number);
+    const dt = new Date(Date.UTC(y, m - 1, d));
+    if (dt.getUTCFullYear() === y && dt.getUTCMonth() === m - 1 && dt.getUTCDate() === d) {
+      return trimmed;
+    }
+    return '';
+  }
 
-  // DD-MM-YYYY or DD/MM/YYYY or DD.MM.YYYY
-  const dmy = trimmed.match(/(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/);
+  // DD-MM-YYYY or DD/MM/YYYY or DD.MM.YYYY with strict calendar validation
+  const dmy = trimmed.match(/^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})$/);
   if (dmy) {
-    const dd = dmy[1].padStart(2, '0');
-    const mm = dmy[2].padStart(2, '0');
-    return `${dmy[3]}-${mm}-${dd}`;
+    const day = Number(dmy[1]);
+    const month = Number(dmy[2]);
+    const year = Number(dmy[3]);
+    const dt = new Date(Date.UTC(year, month - 1, day));
+    if (dt.getUTCFullYear() === year && dt.getUTCMonth() === month - 1 && dt.getUTCDate() === day) {
+      return `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
+    }
+    return '';
   }
 
-  const parsed = new Date(trimmed);
-  if (!Number.isNaN(parsed.getTime())) {
-    const y = parsed.getFullYear();
-    const m = String(parsed.getMonth() + 1).padStart(2, '0');
-    const d = String(parsed.getDate()).padStart(2, '0');
-    return `${y}-${m}-${d}`;
+  return '';
+}
+
+/**
+ * RFC-4180 aware line splitter so quoted fields with commas (e.g. "Court of JMFC, Indore")
+ * never shift columns.
+ */
+function splitDelimitedLine(line: string, sep: string): string[] {
+  if (sep !== ',') {
+    return line.split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
   }
-  return getTodayIso();
+  const out: string[] = [];
+  let cur = '';
+  let inQuotes = false;
+  for (let i = 0; i < line.length; i++) {
+    const ch = line[i];
+    if (ch === '"') {
+      if (inQuotes && line[i + 1] === '"') {
+        cur += '"';
+        i += 1;
+      } else {
+        inQuotes = !inQuotes;
+      }
+    } else if (ch === ',' && !inQuotes) {
+      out.push(cur.trim());
+      cur = '';
+    } else {
+      cur += ch;
+    }
+  }
+  out.push(cur.trim());
+  return out;
 }
 
 function splitParties(versusRaw: string): { petitioner: string; respondent: string } {
@@ -275,39 +310,64 @@ export function parseEcourtsImportInput(rawInput: string): ParsedEcourtsCase[] {
             : null;
 
     if (sep) {
-      const cols = line.split(sep).map((c) => c.replace(/^"|"$/g, '').trim());
+      const cols = splitDelimitedLine(line, sep);
       if (cols.length >= 3) {
         const cnrCandidate = cols.find((c) => /^[A-Z]{4}\d{2}[- ]?\d{6}[- ]?\d{4}$/i.test(c)) || '';
         const cnr = cnrCandidate.replace(/[^A-Z0-9]/gi, '').toUpperCase();
         const courtFallback = resolveCourtFromCnr(cnr);
 
-        // Heuristic column assignment: [CNR?, CaseNo, Parties/Petitioner, Respondent?, NextDate?, Stage?, Court?, Act?]
+        // Extract date column (last valid date token prefers hearing date over filing date)
         const nonCnrCols = cols.filter((c) => c !== cnrCandidate);
-        const dateCol = nonCnrCols.find((c) => /\d{2}[-/.]\d{2}[-/.]\d{4}|\d{4}-\d{2}-\d{2}/.test(c)) || '';
-        const remaining = nonCnrCols.filter((c) => c !== dateCol);
+        const dateIdx = nonCnrCols.findIndex((c) => normalizeDateToIso(c) !== '');
+        const dateCol = dateIdx >= 0 ? nonCnrCols[dateIdx] : '';
+        const remaining = nonCnrCols.filter((_, i) => i !== dateIdx);
 
+        const currentYear = new Date().getFullYear();
         const caseNo =
-          remaining[0] || (cnr ? `CNR/${cnr.slice(6, 12)}/${cnr.slice(12, 16)}` : `EC/${idx + 1}/2026`);
+          remaining[0] || (cnr ? `CNR/${cnr.slice(6, 12)}/${cnr.slice(12, 16)}` : `EC/${idx + 1}/${currentYear}`);
+
+        const combinedParties = /\s+(?:vs\.?|v\/s\.?|versus|बनाम|विरुद्ध)\s+/i.test(remaining[1] || '');
         let petitioner = remaining[1] || 'Petitioner';
         let respondent = remaining[2] || 'Respondent';
-        if (/\s+(?:vs\.?|v\/s\.?|versus|बनाम)\s+/i.test(petitioner)) {
-          const sp = splitParties(petitioner);
+        let stageCol = '';
+        let courtCol = '';
+        let actCol = '';
+
+        if (combinedParties) {
+          // Combined format: [CaseNo, "Pet vs Res", Stage, Court, Act?]
+          const sp = splitParties(remaining[1]);
           petitioner = sp.petitioner;
-          respondent = sp.respondent;
+          respondent = sp.respondent || 'Respondent';
+          stageCol = remaining[2] || 'Hearing';
+          courtCol = remaining[3] || courtFallback.en;
+          actCol = remaining[4] || '';
+        } else {
+          // Separate format: [CaseNo, Petitioner, Respondent, Stage, Court, Act?]
+          stageCol = remaining[3] || 'Hearing';
+          courtCol = remaining[4] || courtFallback.en;
+          actCol = remaining[5] || '';
+        }
+
+        // Guard against swapped Court vs Act heuristic if courtCol looks purely like an act section
+        if (!actCol && /\b(?:IPC|BNS|CrPC|BNSS|IEA|BSA|CPC|NI Act)\b/i.test(courtCol) && /\b(?:court|jmfc|cjm|sessions|district|judge|tribunal|sdm)\b/i.test(stageCol)) {
+          const tmp = stageCol;
+          stageCol = 'Hearing';
+          actCol = courtCol;
+          courtCol = tmp;
         }
 
         delimitedOut.push({
           cnr,
           sourceFormat: sep === '|' || sep === '~' ? 'myCases.txt' : 'CSV',
           case_number: caseNo,
-          court_name_en: remaining[4] || courtFallback.en,
+          court_name_en: courtCol || courtFallback.en,
           court_name_hi: courtFallback.hi,
           petitioner_en: petitioner,
           petitioner_hi: '',
           respondent_en: respondent,
           respondent_hi: '',
-          act_section: remaining[5] || 'eCourts Migrated Record',
-          case_stage: remaining[3] || 'Hearing',
+          act_section: actCol || 'eCourts Migrated Record',
+          case_stage: stageCol || 'Hearing',
           next_hearing_date: normalizeDateToIso(dateCol),
           previous_hearing_date: '',
           client_phone: '',
@@ -338,7 +398,7 @@ export function parseEcourtsImportInput(rawInput: string): ParsedEcourtsCase[] {
           respondent_hi: '',
           act_section: `CNR ${cnr}`,
           case_stage: 'Awaiting Cause-List Sync',
-          next_hearing_date: getTodayIso(),
+          next_hearing_date: '',
           previous_hearing_date: '',
           client_phone: '',
           notes: `Imported via 16-digit eCourts CNR: ${cnr}`,

@@ -24,6 +24,13 @@ const SLUG_TO_TEMPLATE: Record<string, FormTemplateId> = {
   bail_application: 'bail_application',
   'sec-63-bsa': 'sec_63_bsa',
   sec_63_bsa: 'sec_63_bsa',
+  'ni-138-notice': 'ni_138_notice',
+  ni_138_notice: 'ni_138_notice',
+  'maintenance-144': 'maintenance_144',
+  maintenance_144: 'maintenance_144',
+  razinama: 'razinama',
+  'talwana-memo': 'talwana_memo',
+  talwana_memo: 'talwana_memo',
 };
 
 export function templateIdToSlug(id: string): string {

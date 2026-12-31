@@ -23,3 +23,6 @@ src-tauri/gen/
 .DS_Store
 *.local
 *.log
+
+# Marketing video render workspace & media outputs
+marketing/

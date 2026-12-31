@@ -40,11 +40,25 @@ export const EcourtsImportModule: React.FC<EcourtsImportModuleProps> = ({
     const set = new Set<string>();
     for (const c of existingCases) {
       set.add(c.case_number.trim().toLowerCase());
+      if (c.cnr_number) set.add(c.cnr_number.toUpperCase());
       const cnrMatch = (c.notes + ' ' + c.act_section).match(/[A-Z]{4}\d{12}/i);
       if (cnrMatch) set.add(cnrMatch[0].toUpperCase());
     }
     return set;
   }, [existingCases]);
+
+  const { newCount, dupCount } = useMemo(() => {
+    let added = 0;
+    let dups = 0;
+    for (const item of parsedCases) {
+      const isDup =
+        existingKeys.has(item.case_number.trim().toLowerCase()) ||
+        Boolean(item.cnr && existingKeys.has(item.cnr.toUpperCase()));
+      if (isDup) dups += 1;
+      else added += 1;
+    }
+    return { newCount: added, dupCount: dups };
+  }, [parsedCases, existingKeys]);
 
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
@@ -79,10 +93,9 @@ export const EcourtsImportModule: React.FC<EcourtsImportModuleProps> = ({
           skipped += 1;
           continue;
         }
-        const { cnr: _cnr, sourceFormat: _sf, ...casePayload } = item;
-        void _cnr;
+        const { cnr, sourceFormat: _sf, ...casePayload } = item;
         void _sf;
-        await createCase(casePayload);
+        await createCase({ ...casePayload, cnr_number: cnr || undefined });
         added += 1;
       }
       await onImported();
@@ -241,7 +254,7 @@ export const EcourtsImportModule: React.FC<EcourtsImportModuleProps> = ({
 
             <button
               type="button"
-              disabled={parsedCases.length === 0 || importing}
+              disabled={newCount === 0 || importing}
               onClick={handleImportAll}
               className={`inline-flex h-8 items-center gap-1.5 rounded-[3px] px-3.5 text-xs font-medium text-white disabled:opacity-45 ${
                 importDone ? 'bg-[#14532D]' : 'bg-[#141413] hover:bg-[#2A2A28]'
@@ -258,8 +271,12 @@ export const EcourtsImportModule: React.FC<EcourtsImportModuleProps> = ({
                       ? 'आयात पूर्ण'
                       : 'Imported'
                     : isHi
-                      ? `${parsedCases.length} प्रकरण आयात करें`
-                      : `Import ${parsedCases.length} Matters`}
+                      ? dupCount > 0
+                        ? `${newCount} नए आयात करें (${dupCount} पूर्व-मौजूदा)`
+                        : `${newCount} प्रकरण आयात करें`
+                      : dupCount > 0
+                        ? `Import ${newCount} New (${dupCount} Already Added)`
+                        : `Import ${newCount} New`}
               </span>
             </button>
           </div>

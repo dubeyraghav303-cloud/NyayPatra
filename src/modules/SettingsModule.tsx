@@ -462,15 +462,22 @@ export const SettingsModule: React.FC<SettingsModuleProps> = ({
               </div>
             </form>
 
-            <div className="flex flex-wrap items-center gap-x-6 gap-y-1 border-t border-[#F2F2EE] pt-3 text-xs text-[#6E6E68] tabular-nums-strict">
-              <div>
-                {lang === 'hi' ? 'प्रकरण संख्या' : 'Stored Cases'}:{' '}
-                <strong className="font-semibold text-[#141413]">{casesCount}</strong>
+            <div className="space-y-1.5 border-t border-[#F2F2EE] pt-3 text-xs text-[#6E6E68]">
+              <div className="flex flex-wrap items-center gap-x-6 gap-y-1 tabular-nums-strict">
+                <div>
+                  {lang === 'hi' ? 'प्रकरण संख्या' : 'Stored Cases'}:{' '}
+                  <strong className="font-semibold text-[#141413]">{casesCount}</strong>
+                </div>
+                <div>
+                  {lang === 'hi' ? 'फ़ाइल प्रारूप' : 'Format'}:{' '}
+                  <span className="font-sans font-medium text-[#3A3A36]">.json / .npbak.json</span>
+                </div>
               </div>
-              <div>
-                {lang === 'hi' ? 'फ़ाइल प्रारूप' : 'Format'}:{' '}
-                <span className="font-sans font-medium text-[#3A3A36]">.json / .npbak.json</span>
-              </div>
+              <p className="text-[11px] leading-relaxed text-[#575752]">
+                {lang === 'hi'
+                  ? 'बैकअप में आपकी प्रोफ़ाइल, प्रकरण, मुंशी कार्य, फीस लेजर और कस्टम फ़ॉर्म शामिल होते हैं। केस फ़ाइल वॉल्ट की मूल PDF/इमेज फ़ाइलें गोपनीयता व आकार के कारण केवल इसी उपकरण (IndexedDB) पर सुरक्षित रहती हैं।'
+                  : 'Backups include your Advocate Profile, Cases, Court Errands, Fee Ledger, and Custom Forms. Binary attachments inside Case File Vault (PDFs/images) remain on-device in IndexedDB.'}
+              </p>
             </div>
           </div>
         </section>

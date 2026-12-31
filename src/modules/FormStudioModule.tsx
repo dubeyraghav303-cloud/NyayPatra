@@ -40,7 +40,11 @@ import {
   BailApplicationVerifiedForm,
   DEFAULT_MP_EXTRA_FIELDS,
   HaziriMaafiVerifiedForm,
+  Maintenance144VerifiedForm,
+  Ni138NoticeVerifiedForm,
+  RazinamaVerifiedForm,
   Section63BsaVerifiedForm,
+  TalwanaMemoVerifiedForm,
   VakalatnamaVerifiedForm,
   type MpCourtExtraFields,
 } from '../templates/verified/MpDistrictVerifiedForms';
@@ -70,6 +74,18 @@ interface FormStudioModuleProps {
   notify: (message: string, tone?: 'info' | 'success' | 'warning') => void;
 }
 
+function deriveFilingPlace(barCouncilNo: string): string {
+  if (/^UP\b/i.test(barCouncilNo.trim())) return 'Lucknow (Uttar Pradesh)';
+  return 'Indore (Madhya Pradesh)';
+}
+
+function isLikelyCriminalCase(c: CaseRecord | null): boolean {
+  if (!c) return false;
+  return /\b(?:BNS|BNSS|IPC|CrPC|RCT|ST|MCRC|FIR|Crime|NI Act|138|144|480|482|483)\b|थाना|अपराध|धारा/i.test(
+    `${c.case_number} ${c.act_section} ${c.court_name_en}`,
+  );
+}
+
 function buildFieldValues(
   profile: AdvocateProfile,
   selectedCase: CaseRecord | null,
@@ -90,7 +106,7 @@ function buildFieldValues(
     chamberAddressEn: profile.chamber_address_en,
     chamberAddressHi: profile.chamber_address_hi,
     advocatePhone: profile.phone,
-    filingPlace: 'Indore / Bhopal / Lucknow',
+    filingPlace: deriveFilingPlace(profile.bar_council_no),
   };
 }
 
@@ -129,7 +145,17 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
   // Verified Fehrist, Nakal Arji & MP District Court form-specific state
   const [fehristData, setFehristData] = useState<FehristExtraData>(DEFAULT_FEHRIST_DATA);
   const [nakalData, setNakalData] = useState<NakalArjiExtraData>(DEFAULT_NAKAL_ARJI_DATA);
-  const [mpExtra, setMpExtra] = useState<MpCourtExtraFields>(DEFAULT_MP_EXTRA_FIELDS);
+  const [mpExtra, setMpExtra] = useState<MpCourtExtraFields>(() => ({
+    ...DEFAULT_MP_EXTRA_FIELDS,
+    filingPlace: /^UP\b/i.test(profile.bar_council_no.trim())
+      ? 'लखनऊ (उत्तर प्रदेश)'
+      : 'इंदौर (मध्य प्रदेश)',
+    adjournmentLaw: isLikelyCriminalCase(
+      cases.find((c) => c.id === bridgeState?.caseId) ?? cases[0] ?? null,
+    )
+      ? 'धारा 346 भारतीय नागरिक सुरक्षा संहिता, 2023 (BNSS)'
+      : 'आदेश 17 नियम 1 सहपठित धारा 151 व्य.प्र.सं., 1908 (CPC)',
+  }));
   const [exportingDocx, setExportingDocx] = useState(false);
   const [hashingFile, setHashingFile] = useState(false);
   const hashFileInputRef = useRef<HTMLInputElement>(null);
@@ -167,6 +193,32 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
       setSelectedCaseId(targetId);
       const found = cases.find((c) => c.id === bridgeState.caseId) ?? null;
       setFields(buildFieldValues(profile, found));
+      setMpExtra((prev) => ({
+        ...prev,
+        adjournmentLaw: isLikelyCriminalCase(found)
+          ? 'धारा 346 भारतीय नागरिक सुरक्षा संहिता, 2023 (BNSS)'
+          : 'आदेश 17 नियम 1 सहपठित धारा 151 व्य.प्र.सं., 1908 (CPC)',
+      }));
+    }
+    if (
+      bridgeState.prefillHash ||
+      bridgeState.prefillRecordDescription ||
+      bridgeState.prefillChequeDate ||
+      bridgeState.prefillReturnMemoDate
+    ) {
+      setMpExtra((prev) => ({
+        ...prev,
+        sha256Hash: bridgeState.prefillHash ?? prev.sha256Hash,
+        recordDescription: bridgeState.prefillRecordDescription ?? prev.recordDescription,
+        chequeDate: bridgeState.prefillChequeDate ?? prev.chequeDate,
+        returnMemoDate: bridgeState.prefillReturnMemoDate ?? prev.returnMemoDate,
+      }));
+    }
+    if (typeof bridgeState.prefillUrgent === 'boolean') {
+      setNakalData((prev) => ({
+        ...prev,
+        urgency: bridgeState.prefillUrgent ? 'अर्जेन्ट' : 'साधारण',
+      }));
     }
   }, [bridgeState, cases, profile]);
 
@@ -230,6 +282,14 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
     setSelectedCaseId(nextId);
     const found = cases.find((c) => String(c.id) === nextId) ?? null;
     setFields(buildFieldValues(profile, found));
+    setMpExtra((prev) => ({
+      ...prev,
+      adjournmentLaw: isLikelyCriminalCase(found)
+        ? 'धारा 346 भारतीय नागरिक सुरक्षा संहिता, 2023 (BNSS)'
+        : 'आदेश 17 नियम 1 सहपठित धारा 151 व्य.प्र.सं., 1908 (CPC)',
+      policeStation: found?.police_station || prev.policeStation,
+      crimeNo: found?.fir_number || prev.crimeNo,
+    }));
   };
 
   const closeNewFormModal = () => {
@@ -532,6 +592,11 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                   ? 'किसी भी भौतिक कोर्ट फ़ॉर्म की फ़ोटो अपलोड करें, उसका नाम दें — ऐप स्वतः डेटाबेस फ़ील्ड जोड़ देगा और प्रकरण चुनते ही सभी विवरण भर देगा।'
                   : 'Upload a picture of any court form, name the new form type, and NyayPatra will automatically insert database fields so selecting any case fills it instantly.'}
               </p>
+              <p className="mt-1 rounded border border-[#E4E4DF] bg-[#F7F7F5] px-2 py-1 text-[10.5px] leading-snug text-[#575752]">
+                {isHi
+                  ? 'नोट: पहली बार OCR मॉडल डाउनलोड होने हेतु इंटरनेट आवश्यक है; बिना इंटरनेट के आप सीधे मैनुअल फ़ॉर्म बना सकते हैं।'
+                  : 'Note: First-time OCR scanning downloads Hindi/English language data from CDN. Offline users can still create and save custom templates manually.'}
+              </p>
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
@@ -777,7 +842,7 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                       <div className={`flex flex-wrap items-center gap-1.5 text-xs leading-snug ${active ? 'font-semibold' : 'font-medium'}`}>
                         <span>{tpl.nameEn}</span>
                         {tpl.status === 'verified_court_format' && (
-                          <span className="rounded border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.2 text-[9.5px] font-semibold text-[#166534]">
+                          <span className="rounded border border-[#BBF7D0] bg-[#F0FDF4] px-1.5 py-0.5 text-[9.5px] font-semibold text-[#166534]">
                             {isHi ? 'सत्यापित' : 'Verified'}
                           </span>
                         )}
@@ -971,13 +1036,13 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
 
                 <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
                   <BilingualInput
-                    label="तहसील / जिला"
+                    label={isHi ? 'तहसील / जिला' : 'Tehsil / District (तहसील / जिला)'}
                     value={nakalData.tehsilDistrict}
                     onChange={(v) => setNakalData({ ...nakalData, tehsilDistrict: v })}
                     defaultMode="hi"
                   />
                   <BilingualInput
-                    label="न्यायाधीश का नाम"
+                    label={isHi ? 'न्यायाधीश का नाम' : 'Presiding Judge (न्यायाधीश का नाम)'}
                     value={nakalData.judgeName}
                     onChange={(v) => setNakalData({ ...nakalData, judgeName: v })}
                     defaultMode="hi"
@@ -987,7 +1052,7 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="nakal-urgency" className="text-xs font-medium text-[#3A3A36]">
-                      अर्जेन्ट / साधारण
+                      {isHi ? 'अर्जेन्ट / साधारण' : 'Urgency (अर्जेन्ट / साधारण)'}
                     </label>
                     <select
                       id="nakal-urgency"
@@ -1000,14 +1065,14 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                       }
                       className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs"
                     >
-                      <option value="अर्जेन्ट">अर्जेन्ट (₹4 / पृष्ठ)</option>
-                      <option value="साधारण">साधारण (₹2 / पृष्ठ)</option>
+                      <option value="अर्जेन्ट">{isHi ? 'अर्जेन्ट (₹4 / पृष्ठ)' : 'Urgent (₹4 / page)'}</option>
+                      <option value="साधारण">{isHi ? 'साधारण (₹2 / पृष्ठ)' : 'Ordinary (₹2 / page)'}</option>
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1">
                     <label htmlFor="nakal-pages" className="text-xs font-medium text-[#3A3A36]">
-                      कुल पृष्ठ संख्या
+                      {isHi ? 'कुल पृष्ठ संख्या' : 'Estimated Pages (पृष्ठ)'}
                     </label>
                     <input
                       id="nakal-pages"
@@ -1029,7 +1094,7 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="flex flex-col gap-1">
                     <label htmlFor="nakal-nature" className="text-xs font-medium text-[#3A3A36]">
-                      प्रकरण प्रकृति
+                      {isHi ? 'प्रकरण प्रकृति' : 'Case Nature (प्रकृति)'}
                     </label>
                     <select
                       id="nakal-nature"
@@ -1045,14 +1110,14 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                       }
                       className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs"
                     >
-                      <option value="क्रिमिनल (Criminal)">क्रिमिनल (Criminal)</option>
-                      <option value="सिविल (Civil)">सिविल (Civil)</option>
+                      <option value="क्रिमिनल (Criminal)">{isHi ? 'क्रिमिनल (Criminal)' : 'Criminal (क्रिमिनल)'}</option>
+                      <option value="सिविल (Civil)">{isHi ? 'सिविल (Civil)' : 'Civil (सिविल)'}</option>
                     </select>
                   </div>
 
                   <div className="flex flex-col gap-1">
                     <label htmlFor="nakal-side" className="text-xs font-medium text-[#3A3A36]">
-                      आवेदक पक्ष
+                      {isHi ? 'आवेदक पक्ष' : 'Applicant Side (पक्ष)'}
                     </label>
                     <select
                       id="nakal-side"
@@ -1068,14 +1133,14 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                       }
                       className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs"
                     >
-                      <option value="वादी / आवेदन">वादी / आवेदन</option>
-                      <option value="प्रतिवादी / अनावेदक">प्रतिवादी / अनावेदक</option>
+                      <option value="वादी / आवेदन">{isHi ? 'वादी / आवेदक' : 'Plaintiff / Applicant'}</option>
+                      <option value="प्रतिवादी / अनावेदक">{isHi ? 'प्रतिवादी / अनावेदक' : 'Defendant / Respondent'}</option>
                     </select>
                   </div>
                 </div>
 
                 <BilingualInput
-                  label="प्रयोजन (Purpose)"
+                  label={isHi ? 'प्रयोजन (Purpose)' : 'Purpose of Certified Copy'}
                   value={nakalData.purpose}
                   onChange={(v) => setNakalData({ ...nakalData, purpose: v })}
                   defaultMode="hi"
@@ -1083,7 +1148,7 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
 
                 <div className="space-y-1.5">
                   <div className="text-xs font-medium text-[#3A3A36]">
-                    वांछित प्रलेखों की सूची (1 से 5)
+                    {isHi ? 'वांछित प्रलेखों की सूची (1 से 5)' : 'Required Documents List (1 to 5)'}
                   </div>
                   {nakalData.wantedDocs.map((doc, idx) => (
                     <input
@@ -1095,7 +1160,11 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                         next[idx] = e.target.value;
                         setNakalData({ ...nakalData, wantedDocs: next });
                       }}
-                      placeholder={`${idx + 1}. वांछित प्रलेख का विवरण (तिथि सहित)`}
+                      placeholder={
+                        isHi
+                          ? `${idx + 1}. वांछित प्रलेख का विवरण (तिथि सहित)`
+                          : `${idx + 1}. Document description with order/filing date`
+                      }
                       className="lang-hi w-full rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs text-[#141413]"
                     />
                   ))}
@@ -1324,8 +1393,197 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                   label={isHi ? 'शपथकर्ता / प्रमाणकर्ता का नाम (Part A)' : 'Deponent Name (Part A)'}
                   value={mpExtra.deponentName}
                   onChange={(v) => setMpExtra({ ...mpExtra, deponentName: v })}
+                  defaultMode={previewLang}
+                />
+                <BilingualInput
+                  label={isHi ? 'विशेषज्ञ / तकनीकी अधिकारी (Part B — वैकल्पिक)' : 'Expert / Technical Witness (Part B — optional)'}
+                  value={mpExtra.expertName}
+                  onChange={(v) => setMpExtra({ ...mpExtra, expertName: v })}
+                  defaultMode={previewLang}
+                />
+              </div>
+            )}
+
+            {!activeCustomForm && selectedTemplateId === 'ni_138_notice' && (
+              <div className="space-y-3 border-t border-[#E4E4DF] pt-4">
+                <h2 className="text-xs font-semibold text-[#141413]">
+                  {isHi ? 'धारा 138 NI Act चेक विवरण' : 'Sec. 138 NI Act Cheque Details'}
+                </h2>
+                <div className="grid grid-cols-2 gap-2.5">
+                  <input
+                    type="text"
+                    value={mpExtra.chequeNo}
+                    onChange={(e) => setMpExtra({ ...mpExtra, chequeNo: e.target.value })}
+                    placeholder={isHi ? 'चेक क्रमांक' : 'Cheque No.'}
+                    className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                  />
+                  <input
+                    type="text"
+                    value={mpExtra.chequeAmount}
+                    onChange={(e) => setMpExtra({ ...mpExtra, chequeAmount: e.target.value })}
+                    placeholder={isHi ? 'राशि (₹)' : 'Amount (₹)'}
+                    className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                  />
+                  <input
+                    type="date"
+                    value={mpExtra.chequeDate}
+                    onChange={(e) => setMpExtra({ ...mpExtra, chequeDate: e.target.value })}
+                    aria-label="Cheque date"
+                    className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                  />
+                  <input
+                    type="date"
+                    value={mpExtra.returnMemoDate}
+                    onChange={(e) => setMpExtra({ ...mpExtra, returnMemoDate: e.target.value })}
+                    aria-label="Return memo date"
+                    className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                  />
+                </div>
+                <BilingualInput
+                  label={isHi ? 'बैंक का नाम' : 'Drawee Bank Name'}
+                  value={mpExtra.chequeBank}
+                  onChange={(v) => setMpExtra({ ...mpExtra, chequeBank: v })}
                   defaultMode="hi"
                 />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <BilingualInput
+                    label={isHi ? 'अनादरण कारण' : 'Dishonour Reason'}
+                    value={mpExtra.dishonourReason}
+                    onChange={(v) => setMpExtra({ ...mpExtra, dishonourReason: v })}
+                    defaultMode="hi"
+                  />
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="ni-dispatch" className="text-xs font-medium text-[#3A3A36]">
+                      {isHi ? 'प्रेषण माध्यम' : 'Dispatch Mode'}
+                    </label>
+                    <select
+                      id="ni-dispatch"
+                      value={mpExtra.dispatchMode}
+                      onChange={(e) =>
+                        setMpExtra({
+                          ...mpExtra,
+                          dispatchMode: e.target.value as MpCourtExtraFields['dispatchMode'],
+                        })
+                      }
+                      className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="पंजीकृत डाक ए.डी. (Regd. AD)">{isHi ? 'पंजीकृत डाक ए.डी. (Regd. AD)' : 'Regd. AD Post'}</option>
+                      <option value="स्पीड पोस्ट (Speed Post)">{isHi ? 'स्पीड पोस्ट (Speed Post)' : 'Speed Post'}</option>
+                    </select>
+                  </div>
+                </div>
+                <BilingualInput
+                  label={isHi ? 'विरोधी पक्ष / नोटिस प्राप्तकर्ता का पता' : 'Noticee Full Address'}
+                  value={mpExtra.noticeeAddress}
+                  onChange={(v) => setMpExtra({ ...mpExtra, noticeeAddress: v })}
+                  defaultMode="hi"
+                />
+              </div>
+            )}
+
+            {!activeCustomForm && selectedTemplateId === 'maintenance_144' && (
+              <div className="space-y-3 border-t border-[#E4E4DF] pt-4">
+                <h2 className="text-xs font-semibold text-[#141413]">
+                  {isHi ? 'धारा 144 BNSS भरण-पोषण विवरण' : 'Sec. 144 BNSS Maintenance Details'}
+                </h2>
+                <BilingualInput
+                  label={isHi ? 'मासिक मांग राशि (₹)' : 'Monthly Maintenance Claimed (₹)'}
+                  value={mpExtra.monthlyMaintenance}
+                  onChange={(v) => setMpExtra({ ...mpExtra, monthlyMaintenance: v })}
+                  defaultMode="en"
+                />
+                <BilingualInput
+                  label={isHi ? 'आश्रितों का विवरण' : 'Dependents Detail'}
+                  value={mpExtra.dependentsDetail}
+                  onChange={(v) => setMpExtra({ ...mpExtra, dependentsDetail: v })}
+                  defaultMode="hi"
+                />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="mnt-marriage" className="text-xs font-medium text-[#3A3A36]">
+                      {isHi ? 'विवाह दिनांक' : 'Marriage Date'}
+                    </label>
+                    <input
+                      id="mnt-marriage"
+                      type="date"
+                      value={mpExtra.marriageDate}
+                      onChange={(e) => setMpExtra({ ...mpExtra, marriageDate: e.target.value })}
+                      className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                    />
+                  </div>
+                  <div className="flex flex-col gap-1">
+                    <label htmlFor="mnt-sep" className="text-xs font-medium text-[#3A3A36]">
+                      {isHi ? 'पृथक् रहने की दिनांक' : 'Separation Date'}
+                    </label>
+                    <input
+                      id="mnt-sep"
+                      type="date"
+                      value={mpExtra.separationDate}
+                      onChange={(e) => setMpExtra({ ...mpExtra, separationDate: e.target.value })}
+                      className="rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                    />
+                  </div>
+                </div>
+                <BilingualInput
+                  label={isHi ? 'प्रतिवादी की अनुमानित मासिक आय (₹)' : 'Respondent Estimated Monthly Income (₹)'}
+                  value={mpExtra.respondentIncome}
+                  onChange={(v) => setMpExtra({ ...mpExtra, respondentIncome: v })}
+                  defaultMode="en"
+                />
+              </div>
+            )}
+
+            {!activeCustomForm && selectedTemplateId === 'razinama' && (
+              <div className="space-y-3 border-t border-[#E4E4DF] pt-4">
+                <h2 className="text-xs font-semibold text-[#141413]">
+                  {isHi ? 'राजीनामा की शर्तें' : 'Compromise Terms'}
+                </h2>
+                <BilingualInput
+                  label={isHi ? 'समझौता विवरण' : 'Terms of Compromise'}
+                  value={mpExtra.compromiseTerms}
+                  onChange={(v) => setMpExtra({ ...mpExtra, compromiseTerms: v })}
+                  defaultMode="hi"
+                  multiline
+                  rows={3}
+                />
+              </div>
+            )}
+
+            {!activeCustomForm && selectedTemplateId === 'talwana_memo' && (
+              <div className="space-y-3 border-t border-[#E4E4DF] pt-4">
+                <h2 className="text-xs font-semibold text-[#141413]">
+                  {isHi ? 'तलवाना / प्रोसेस फीस विवरण' : 'Talwana / Process Fee Details'}
+                </h2>
+                <BilingualInput
+                  label={isHi ? 'प्राप्तकर्ता / गवाह विवरण' : 'Recipients / Witnesses'}
+                  value={mpExtra.talwanaRecipients}
+                  onChange={(v) => setMpExtra({ ...mpExtra, talwanaRecipients: v })}
+                  defaultMode="hi"
+                />
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2">
+                  <input
+                    type="text"
+                    value={mpExtra.processFeeAmount}
+                    onChange={(e) => setMpExtra({ ...mpExtra, processFeeAmount: e.target.value })}
+                    placeholder={isHi ? 'प्रोसेस फीस राशि (₹)' : 'Process fee stamp (₹)'}
+                    className="w-full rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs tabular-nums-strict"
+                  />
+                  <select
+                    value={mpExtra.serviceMode}
+                    onChange={(e) =>
+                      setMpExtra({
+                        ...mpExtra,
+                        serviceMode: e.target.value as MpCourtExtraFields['serviceMode'],
+                      })
+                    }
+                    aria-label={isHi ? 'तामीली माध्यम' : 'Service mode'}
+                    className="w-full rounded border border-[#D1D1CA] bg-white px-2.5 py-1.5 text-xs"
+                  >
+                    <option value="साधारण समन">{isHi ? 'साधारण समन' : 'Ordinary Summons'}</option>
+                    <option value="पंजीकृत डाक ए.डी.">{isHi ? 'पंजीकृत डाक ए.डी.' : 'Regd. AD Post'}</option>
+                    <option value="दस्ती तामीली">{isHi ? 'दस्ती तामीली' : 'Dasti Service'}</option>
+                  </select>
+                </div>
               </div>
             )}
 
@@ -1467,35 +1725,41 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              <div
-                key={previewLang}
-                className="vd-squash-pop inline-flex rounded border border-[#D1D1CA] bg-[#F7F7F5] p-0.5 text-[11px]"
-              >
-                <button
-                  type="button"
-                  data-no-magnet="true"
-                  onClick={() => setPreviewLang('hi')}
-                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
-                    previewLang === 'hi'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6E68] hover:text-[#141413]'
-                  }`}
+              {activeCustomForm || selectedTemplateId === 'sec_63_bsa' ? (
+                <div
+                  key={previewLang}
+                  className="vd-squash-pop inline-flex rounded border border-[#D1D1CA] bg-[#F7F7F5] p-0.5 text-[11px]"
                 >
-                  हिन्दी
-                </button>
-                <button
-                  type="button"
-                  data-no-magnet="true"
-                  onClick={() => setPreviewLang('en')}
-                  className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
-                    previewLang === 'en'
-                      ? 'bg-white text-[#141413] shadow-xs'
-                      : 'text-[#6E6E68] hover:text-[#141413]'
-                  }`}
-                >
-                  EN
-                </button>
-              </div>
+                  <button
+                    type="button"
+                    data-no-magnet="true"
+                    onClick={() => setPreviewLang('hi')}
+                    className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
+                      previewLang === 'hi'
+                        ? 'bg-white text-[#141413] shadow-xs'
+                        : 'text-[#6E6E68] hover:text-[#141413]'
+                    }`}
+                  >
+                    हिन्दी
+                  </button>
+                  <button
+                    type="button"
+                    data-no-magnet="true"
+                    onClick={() => setPreviewLang('en')}
+                    className={`rounded-[3px] px-2 py-0.5 font-medium transition-colors ${
+                      previewLang === 'en'
+                        ? 'bg-white text-[#141413] shadow-xs'
+                        : 'text-[#6E6E68] hover:text-[#141413]'
+                    }`}
+                  >
+                    EN
+                  </button>
+                </div>
+              ) : (
+                <span className="rounded border border-[#E4E4DF] bg-[#F7F7F5] px-2 py-0.5 text-[10.5px] font-medium text-[#575752]">
+                  {isHi ? 'म.प्र. कोर्ट हिंदी प्रारूप' : 'MP Court Hindi Format'}
+                </span>
+              )}
 
               <button
                 type="button"
@@ -1622,6 +1886,31 @@ export const FormStudioModule: React.FC<FormStudioModuleProps> = ({
                   />
                 ) : !activeCustomForm && selectedTemplateId === 'sec_63_bsa' ? (
                   <Section63BsaVerifiedForm
+                    fields={fields}
+                    extra={mpExtra}
+                    includeAdvocateFooter={includeAdvocateFooter}
+                    previewLang={previewLang}
+                  />
+                ) : !activeCustomForm && selectedTemplateId === 'ni_138_notice' ? (
+                  <Ni138NoticeVerifiedForm
+                    fields={fields}
+                    extra={mpExtra}
+                    includeAdvocateFooter={includeAdvocateFooter}
+                  />
+                ) : !activeCustomForm && selectedTemplateId === 'maintenance_144' ? (
+                  <Maintenance144VerifiedForm
+                    fields={fields}
+                    extra={mpExtra}
+                    includeAdvocateFooter={includeAdvocateFooter}
+                  />
+                ) : !activeCustomForm && selectedTemplateId === 'razinama' ? (
+                  <RazinamaVerifiedForm
+                    fields={fields}
+                    extra={mpExtra}
+                    includeAdvocateFooter={includeAdvocateFooter}
+                  />
+                ) : !activeCustomForm && selectedTemplateId === 'talwana_memo' ? (
+                  <TalwanaMemoVerifiedForm
                     fields={fields}
                     extra={mpExtra}
                     includeAdvocateFooter={includeAdvocateFooter}

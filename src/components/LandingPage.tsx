@@ -320,7 +320,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   className={`text-[11px] transition-colors ${
                     active
                       ? 'font-semibold text-[#141413]'
-                      : 'font-medium text-[#8A8A82] group-hover:text-[#4A4A46]'
+                      : 'font-medium text-[#575752] group-hover:text-[#141413]'
                   }`}
                 >
                   {chapterLabels[idx]}
@@ -355,7 +355,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                   : 'Scroll to inspect the litigation system'
                 : chapterLabels[activeChapterIdx]}
             </span>
-            <span className="text-[#8A8A82] tabular-nums-strict">{scrollPercent}%</span>
+            <span className="text-[#575752] tabular-nums-strict">{scrollPercent}%</span>
           </div>
 
           <div className="vd-glass pointer-events-auto flex w-full items-center justify-between gap-2 rounded-[3px] p-1.5 sm:ml-auto sm:w-auto sm:justify-end">
@@ -445,10 +445,10 @@ export const LandingPage: React.FC<LandingPageProps> = ({
               </div>
               <div>
                 <div className="text-3xl font-light tracking-[-0.04em] text-[#141413] tabular-nums-strict">
-                  <CountUpNumber value={7} />
+                  <CountUpNumber value={11} />
                 </div>
-                <div className="mt-1 text-[11.5px] text-[#575752]">
-                  {isHi ? 'सत्यापित म.प्र. कोर्ट प्रपत्र' : 'Verified MP court forms'}
+                <div className="mt-1 text-xs text-[#575752]">
+                  {isHi ? 'सत्यापित कोर्ट प्रपत्र' : 'Verified court forms'}
                 </div>
               </div>
               <div>
@@ -537,7 +537,7 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                 }}
                 className="text-xs font-semibold text-[#141413] underline underline-offset-4 hover:text-[#8A6D3B]"
               >
-                {isHi ? 'संपूर्ण 44-धारा संहिता खोलें' : 'Inspect full 44-section index (/statutes)'}
+                {isHi ? `संपूर्ण ${statuteCount}-धारा संहिता खोलें` : `Inspect full ${statuteCount}-section index`}
               </a>
             </div>
 
@@ -615,8 +615,8 @@ export const LandingPage: React.FC<LandingPageProps> = ({
                     <div className={`text-xs font-semibold text-[#141413] group-hover:underline ${isHi ? 'lang-hi' : ''}`}>
                       {isHi ? item.titleHi : item.titleEn}
                     </div>
-                    <div className="mt-0.5 text-[11px] text-[#6E6E68] tabular-nums-strict">
-                      {item.slug}
+                    <div className="mt-0.5 text-xs text-[#6E6E68]">
+                      {isHi ? item.titleEn : item.titleHi}
                     </div>
                   </div>
                   <span className="shrink-0 border border-[#D1D1CA] bg-[#F7F7F5] px-2 py-0.5 text-[10.5px] font-semibold text-[#141413] tabular-nums-strict">

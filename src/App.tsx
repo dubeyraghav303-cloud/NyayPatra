@@ -23,6 +23,7 @@ import {
   X,
   FileSpreadsheet,
   Menu,
+  Plus,
 } from 'lucide-react';
 import type {
   AdvocateProfile,
@@ -37,6 +38,7 @@ import {
   initDatabase,
   listCases,
   listStatutes,
+  restoreChamberData,
   seedDemoCases,
 } from './db/db';
 import { I18nProvider, useI18n } from './i18n/I18nContext';
@@ -55,7 +57,12 @@ import {
   type ChamberAuthUser,
 } from './firebase/auth';
 import { isFirebaseConfigured } from './firebase/config';
-import { syncCaseToFirestore, syncProfileToFirestore } from './firebase/sync';
+import {
+  deleteCaseFromFirestore,
+  pullCloudChamberSnapshot,
+  syncCaseToFirestore,
+  syncProfileToFirestore,
+} from './firebase/sync';
 import {
   ChamberStageOverlay,
   LanguageTransitionOverlay,
@@ -69,10 +76,19 @@ import {
 } from './components/MicroInteractions';
 import { ToastBanner, type ToastItem } from './components/ToastBanner';
 import { CaseDiaryModule } from './modules/CaseDiaryModule';
-import { AddCasePage } from './modules/AddCasePage';
-import { DilemmaAssistantModule } from './modules/DilemmaAssistantModule';
-import { StatuteConverterModule } from './modules/StatuteConverterModule';
-import { SettingsModule } from './modules/SettingsModule';
+
+const AddCasePage = lazy(() =>
+  import('./modules/AddCasePage').then((m) => ({ default: m.AddCasePage })),
+);
+const DilemmaAssistantModule = lazy(() =>
+  import('./modules/DilemmaAssistantModule').then((m) => ({ default: m.DilemmaAssistantModule })),
+);
+const StatuteConverterModule = lazy(() =>
+  import('./modules/StatuteConverterModule').then((m) => ({ default: m.StatuteConverterModule })),
+);
+const SettingsModule = lazy(() =>
+  import('./modules/SettingsModule').then((m) => ({ default: m.SettingsModule })),
+);
 
 const FormStudioModule = lazy(() =>
   import('./modules/FormStudioModule').then((m) => ({ default: m.FormStudioModule })),
@@ -87,14 +103,24 @@ const EcourtsImportModule = lazy(() =>
   import('./modules/EcourtsImportModule').then((m) => ({ default: m.EcourtsImportModule })),
 );
 
+const UNLOCK_SESSION_KEY = 'nyaypatra_unlocked_v1';
+
 const NyayPatraShell: React.FC = () => {
   const { lang, transitioningTo, t } = useI18n();
   const { route, navigate } = useAppRouter();
 
   const [ready, setReady] = useState(false);
+  const [unlocked, setUnlocked] = useState<boolean>(() => {
+    try {
+      return typeof window !== 'undefined' && sessionStorage.getItem(UNLOCK_SESSION_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
   const [stageTransition, setStageTransition] = useState<StageTransitionKind>(null);
   const [editingCase, setEditingCase] = useState<CaseRecord | null>(null);
   const [navHandoff, setNavHandoff] = useState(false);
+  const syncedUidRef = useRef<string | null>(null);
 
   const [profile, setProfile] = useState<AdvocateProfile | null>(null);
   const [cases, setCases] = useState<CaseRecord[]>([]);
@@ -147,21 +173,81 @@ const NyayPatraShell: React.FC = () => {
     [],
   );
 
-  const refreshCases = useCallback(async () => {
-    const all = await listCases();
-    setCases(all);
-    if (authUser && !authUser.uid.startsWith('local_')) {
-      for (const c of all) {
-        void syncCaseToFirestore(authUser.uid, c);
+  const refreshCases = useCallback(
+    async (changedCase?: CaseRecord) => {
+      const all = await listCases();
+      setCases(all);
+      // Single-document Firestore write (eliminates N-doc write storms)
+      if (changedCase && authUser && !authUser.uid.startsWith('local_')) {
+        void syncCaseToFirestore(authUser.uid, changedCase);
       }
-    }
-  }, [authUser]);
+    },
+    [authUser],
+  );
 
   useEffect(() => {
     return subscribeChamberAuth((user) => {
       setAuthUser(user);
     });
   }, []);
+
+  // Merge cloud snapshot once per authenticated Firebase user
+  useEffect(() => {
+    if (!ready || !authUser || authUser.uid.startsWith('local_')) return;
+    if (syncedUidRef.current === authUser.uid) return;
+    syncedUidRef.current = authUser.uid;
+    let cancelled = false;
+    const pullAndMerge = async () => {
+      const snapshot = await pullCloudChamberSnapshot(authUser.uid);
+      if (!snapshot || cancelled) return;
+      const currentProfile = await getAdvocateProfile();
+      const mergedProfile: AdvocateProfile = {
+        ...currentProfile,
+        ...(snapshot.profile ?? {}),
+        id: 1,
+        pin_hash: currentProfile.pin_hash || '',
+      };
+      const hasAnyData =
+        Boolean(snapshot.profile) ||
+        snapshot.cases.length > 0 ||
+        snapshot.fees.length > 0 ||
+        snapshot.errands.length > 0;
+      if (!hasAnyData) return;
+      const result = await restoreChamberData(
+        {
+          advocate_profile: mergedProfile,
+          cases: snapshot.cases,
+          fee_entries: snapshot.fees,
+          errands: snapshot.errands,
+        },
+        'merge',
+      );
+      if (!cancelled) {
+        setProfile(result.profile);
+        setCases(await listCases());
+        if (result.added > 0) {
+          notify(
+            lang === 'hi'
+              ? `क्लाउड से ${result.added} प्रकरण सिंक किए गए।`
+              : `Synced ${result.added} matters from cloud backup.`,
+            'info',
+          );
+        }
+      }
+    };
+    void pullAndMerge();
+    return () => {
+      cancelled = true;
+    };
+  }, [authUser, lang, notify, ready]);
+
+  // Enforce PIN unlock guard on direct dashboard route URLs (/cases, /ledger, /forms, /profile, ...)
+  useEffect(() => {
+    if (!ready) return;
+    if (stage === 'dashboard' && !unlocked) {
+      navigate('/unlock', { replace: true });
+    }
+  }, [navigate, ready, stage, unlocked]);
 
   // Sync deep-linked /cases/:id/edit URL to editingCase state
   useEffect(() => {
@@ -209,6 +295,12 @@ const NyayPatraShell: React.FC = () => {
 
   const openPinWithAnimation = useCallback(() => {
     setStageTransition('to-pin');
+    try {
+      sessionStorage.removeItem(UNLOCK_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    setUnlocked(false);
     window.setTimeout(() => {
       navigate('/unlock');
     }, 180);
@@ -219,6 +311,13 @@ const NyayPatraShell: React.FC = () => {
 
   const handleSignOut = useCallback(async () => {
     await signOutChamber();
+    try {
+      sessionStorage.removeItem(UNLOCK_SESSION_KEY);
+    } catch {
+      // ignore storage errors
+    }
+    syncedUidRef.current = null;
+    setUnlocked(false);
     setAuthUser(null);
     navigate('/signin');
     notify('Signed out of account.', 'info');
@@ -227,6 +326,12 @@ const NyayPatraShell: React.FC = () => {
   const handleUnlock = useCallback(
     async (enterDemo = false, destinationPath = '/cases') => {
       setStageTransition('unlock');
+      try {
+        sessionStorage.setItem(UNLOCK_SESSION_KEY, '1');
+      } catch {
+        // ignore storage errors
+      }
+      setUnlocked(true);
       if (enterDemo && cases.length === 0) {
         const { inserted } = await seedDemoCases();
         await refreshCases();
@@ -374,8 +479,8 @@ const NyayPatraShell: React.FC = () => {
     );
   }
 
-  // URL: /unlock
-  if (stage === 'login') {
+  // URL: /unlock (also covers locked direct routes before redirect settles)
+  if (stage === 'login' || (stage === 'dashboard' && !unlocked)) {
     return (
       <>
         <PinLockScreen
@@ -626,10 +731,6 @@ const NyayPatraShell: React.FC = () => {
             <div className="hidden items-center gap-3 md:flex">
               <span className="text-xs font-semibold text-[#141413]">{activeNavMeta.label}</span>
               <span aria-hidden="true" className="h-3.5 w-px bg-[#E4E4DF]" />
-              <span className="text-[11px] font-medium text-[#6E6E68] tabular-nums-strict">
-                {route.pathname}
-              </span>
-              <span aria-hidden="true" className="h-3.5 w-px bg-[#E4E4DF]" />
               <span className="font-sans text-xs font-medium text-[#575752] tabular-nums-strict">
                 {todayFormattedDate}
               </span>
@@ -659,7 +760,22 @@ const NyayPatraShell: React.FC = () => {
                     cases={cases}
                     profile={profile}
                     onRefreshCases={refreshCases}
+                    onDeleteCaseCloud={(id) => {
+                      if (authUser && !authUser.uid.startsWith('local_')) {
+                        void deleteCaseFromFirestore(authUser.uid, id);
+                      }
+                    }}
                     onOpenInFormStudio={handleOpenCaseInStudio}
+                    onSendEvidenceToBsa={(caseId, sha256, fileDesc) => {
+                      setBridgeState({
+                        templateId: 'sec_63_bsa',
+                        caseId,
+                        sourceContext: 'Offline Case File Vault',
+                        prefillHash: sha256,
+                        prefillRecordDescription: fileDesc,
+                      });
+                      switchNavWithHandoff('studio', { templateId: 'sec_63_bsa' });
+                    }}
                     onOpenAddCasePage={() => {
                       setEditingCase(null);
                       switchNavWithHandoff('add_case');
@@ -673,20 +789,22 @@ const NyayPatraShell: React.FC = () => {
                 )}
 
                 {activeNav === 'add_case' && (
-                  <AddCasePage
-                    editingCase={editingCase}
-                    onCancel={() => {
-                      setEditingCase(null);
-                      switchNavWithHandoff('diary');
-                    }}
-                    onSaved={async () => {
-                      await refreshCases();
-                      setEditingCase(null);
-                      switchNavWithHandoff('diary');
-                    }}
-                    onTriggerFly={triggerFly}
-                    notify={notify}
-                  />
+                  <Suspense fallback={<ChamberShimmer rows={4} />}>
+                    <AddCasePage
+                      editingCase={editingCase}
+                      onCancel={() => {
+                        setEditingCase(null);
+                        switchNavWithHandoff('diary');
+                      }}
+                      onSaved={async (saved) => {
+                        await refreshCases(saved);
+                        setEditingCase(null);
+                        switchNavWithHandoff('diary');
+                      }}
+                      onTriggerFly={triggerFly}
+                      notify={notify}
+                    />
+                  </Suspense>
                 )}
 
                 {activeNav === 'ecourts' && (
@@ -701,10 +819,25 @@ const NyayPatraShell: React.FC = () => {
                 )}
 
                 {activeNav === 'dilemma' && (
-                  <DilemmaAssistantModule onBridgeToFormStudio={handleBridgeFromDilemma} />
+                  <Suspense fallback={<ChamberShimmer rows={4} />}>
+                    <DilemmaAssistantModule onBridgeToFormStudio={handleBridgeFromDilemma} />
+                  </Suspense>
                 )}
 
-                {activeNav === 'converter' && <StatuteConverterModule />}
+                {activeNav === 'converter' && (
+                  <Suspense fallback={<ChamberShimmer rows={4} />}>
+                    <StatuteConverterModule
+                      onOpenFormTemplate={(templateId) => {
+                        setBridgeState({
+                          templateId,
+                          caseId: cases[0]?.id,
+                          sourceContext: 'BNS / BNSS / BSA Concordance',
+                        });
+                        switchNavWithHandoff('studio', { templateId });
+                      }}
+                    />
+                  </Suspense>
+                )}
 
                 {activeNav === 'studio' && (
                   <Suspense fallback={<ChamberShimmer rows={5} />}>
@@ -723,7 +856,18 @@ const NyayPatraShell: React.FC = () => {
 
                 {activeNav === 'calculators' && (
                   <Suspense fallback={<ChamberShimmer rows={4} />}>
-                    <CalculatorsModule />
+                    <CalculatorsModule
+                      onOpenFormTemplate={(payload) => {
+                        setBridgeState({
+                          templateId: payload.templateId,
+                          caseId: cases[0]?.id,
+                          sourceContext: 'Sec. 138 NI Act Calculator',
+                          prefillChequeDate: payload.chequeDate,
+                          prefillReturnMemoDate: payload.returnMemoDate,
+                        });
+                        switchNavWithHandoff('studio', { templateId: payload.templateId });
+                      }}
+                    />
                   </Suspense>
                 )}
 
@@ -739,18 +883,20 @@ const NyayPatraShell: React.FC = () => {
                 )}
 
                 {activeNav === 'settings' && (
-                  <SettingsModule
-                    profile={profile}
-                    casesCount={cases.length}
-                    onProfileUpdated={(updated) => {
-                      setProfile(updated);
-                      if (authUser && !authUser.uid.startsWith('local_')) {
-                        void syncProfileToFirestore(authUser.uid, updated);
-                      }
-                    }}
-                    onCasesSeeded={refreshCases}
-                    notify={notify}
-                  />
+                  <Suspense fallback={<ChamberShimmer rows={4} />}>
+                    <SettingsModule
+                      profile={profile}
+                      casesCount={cases.length}
+                      onProfileUpdated={(updated) => {
+                        setProfile(updated);
+                        if (authUser && !authUser.uid.startsWith('local_')) {
+                          void syncProfileToFirestore(authUser.uid, updated);
+                        }
+                      }}
+                      onCasesSeeded={refreshCases}
+                      notify={notify}
+                    />
+                  </Suspense>
                 )}
               </div>
             )}
@@ -765,12 +911,12 @@ const NyayPatraShell: React.FC = () => {
       >
         {[
           { id: 'diary' as NavSection, href: '/cases', shortEn: 'Cases', shortHi: 'केस', icon: CalendarDays },
-          { id: 'ecourts' as NavSection, href: '/ecourts', shortEn: 'eCourts', shortHi: 'eCourts', icon: FileSpreadsheet },
+          { id: 'add_case' as NavSection, href: '/cases/new', shortEn: '+ Add', shortHi: 'नया', icon: Plus },
+          { id: 'fees' as NavSection, href: '/ledger', shortEn: 'Ledger', shortHi: 'लेजर', icon: IndianRupee },
           { id: 'studio' as NavSection, href: '/forms', shortEn: 'Forms', shortHi: 'प्रपत्र', icon: FileText },
-          { id: 'converter' as NavSection, href: '/statutes', shortEn: 'BNS', shortHi: 'धाराएँ', icon: ArrowLeftRight },
         ].map((tab) => {
           const Icon = tab.icon;
-          const active = activeNav === tab.id || (tab.id === 'diary' && activeNav === 'add_case');
+          const active = activeNav === tab.id;
           return (
             <a
               key={tab.id}
@@ -778,13 +924,14 @@ const NyayPatraShell: React.FC = () => {
               aria-current={active ? 'page' : undefined}
               onClick={(e) => {
                 e.preventDefault();
+                if (tab.id === 'add_case') setEditingCase(null);
                 switchNavWithHandoff(tab.id);
               }}
               className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] transition-colors ${
-                active ? 'font-semibold text-[#141413]' : 'font-medium text-[#6E6E68]'
+                active ? 'font-semibold text-[#141413]' : 'font-medium text-[#575752]'
               }`}
             >
-              <Icon className={`h-4 w-4 ${active ? 'text-[#141413]' : 'text-[#6E6E68]'}`} />
+              <Icon className={`h-4 w-4 ${active ? 'text-[#141413]' : 'text-[#575752]'}`} />
               <span className="truncate">{lang === 'hi' ? tab.shortHi : tab.shortEn}</span>
             </a>
           );
@@ -795,9 +942,9 @@ const NyayPatraShell: React.FC = () => {
           data-no-magnet="true"
           onClick={() => mobileMenuDialogRef.current?.showModal()}
           className={`flex min-h-[46px] flex-col items-center justify-center gap-0.5 px-1 text-[10.5px] ${
-            ['dilemma', 'calculators', 'fees', 'settings'].includes(activeNav)
+            ['ecourts', 'dilemma', 'converter', 'calculators', 'settings'].includes(activeNav)
               ? 'font-semibold text-[#141413]'
-              : 'font-medium text-[#6E6E68]'
+              : 'font-medium text-[#575752]'
           }`}
         >
           <Menu className="h-4 w-4" />
@@ -855,9 +1002,6 @@ const NyayPatraShell: React.FC = () => {
                   <span className="flex items-center gap-2.5">
                     <Icon className="h-4 w-4 text-[#141413]" />
                     <span>{item.label}</span>
-                  </span>
-                  <span className="text-[10.5px] text-[#6E6E68] tabular-nums-strict">
-                    {item.href}
                   </span>
                 </a>
               );
@@ -940,16 +1084,32 @@ const NyayPatraShell: React.FC = () => {
             <X className="h-4 w-4" />
           </button>
         </div>
-        <div className="space-y-3 px-5 py-4 text-xs leading-relaxed text-[#3A3A36]">
-          <p>
-            <strong>1. Zero External AI:</strong> {BRAND.nameEn} does not transmit client names, case facts, or court filings to external LLM or cloud AI services. All statutory concordances, phonetic transliteration, SHA-256 hashing, eCourts parsing, and Word (.docx) generation run strictly on your device.
-          </p>
-          <p>
-            <strong>2. Client Confidentiality &amp; Cloud Sync:</strong> In local mode, records remain strictly on your device. When Firebase Cloud Sync is enabled, each advocate&apos;s cases, profile, and fee ledger are isolated under their authenticated UID via Firestore Security Rules.
-          </p>
-          <p>
-            <strong>3. Procedural Reference Only:</strong> All Madhya Pradesh district court formats, BNS/BNSS mappings, and limitation/court-fee calculators are desk aids for enrolled advocates. Always verify final filings against local District Court rules, High Court notifications, and official bare acts.
-          </p>
+        <div className={`space-y-3 px-5 py-4 text-xs leading-relaxed text-[#3A3A36] ${lang === 'hi' ? 'lang-hi' : ''}`}>
+          {lang === 'hi' ? (
+            <>
+              <p>
+                <strong>1. शून्य बाह्य AI:</strong> {BRAND.nameEn} मुवक्किलों के नाम, प्रकरण तथ्य या न्यायालयीन दस्तावेज़ किसी भी बाह्य LLM या क्लाउड AI सेवा पर नहीं भेजता। सभी धारा मिलान, हिन्दी लिप्यंतरण, SHA-256 हैशिंग, eCourts पार्सिंग और Word (.docx) निर्माण पूरी तरह आपके उपकरण पर होते हैं।
+              </p>
+              <p>
+                <strong>2. मुवक्किल गोपनीयता एवं क्लाउड सिंक:</strong> स्थानीय मोड में सारा डेटा केवल आपके उपकरण पर रहता है। Firebase क्लाउड सिंक सक्रिय होने पर प्रत्येक अधिवक्ता के प्रकरण, प्रोफ़ाइल और फीस लेजर उनके सत्यापित UID के अंतर्गत Firestore सुरक्षा नियमों द्वारा पृथक रहते हैं।
+              </p>
+              <p>
+                <strong>3. केवल प्रक्रियात्मक संदर्भ:</strong> सभी म.प्र. जिला न्यायालय प्रारूप, BNS/BNSS/BSA मिलान और परिसीमा/कोर्ट फीस कैलकुलेटर अधिवक्ताओं की सहायता हेतु हैं। अंतिम दाखिली से पूर्व स्थानीय जिला न्यायालय नियमों, उच्च न्यायालय अधिसूचनाओं एवं मूल अधिनियमों से सत्यापन अवश्य करें।
+              </p>
+            </>
+          ) : (
+            <>
+              <p>
+                <strong>1. Zero External AI:</strong> {BRAND.nameEn} does not transmit client names, case facts, or court filings to external LLM or cloud AI services. All statutory concordances, phonetic transliteration, SHA-256 hashing, eCourts parsing, and Word (.docx) generation run strictly on your device.
+              </p>
+              <p>
+                <strong>2. Client Confidentiality &amp; Cloud Sync:</strong> In local mode, records remain strictly on your device. When Firebase Cloud Sync is enabled, each advocate&apos;s cases, profile, and fee ledger are isolated under their authenticated UID via Firestore Security Rules.
+              </p>
+              <p>
+                <strong>3. Procedural Reference Only:</strong> All Madhya Pradesh district court formats, BNS/BNSS/BSA mappings, and limitation/court-fee calculators are desk aids for enrolled advocates. Always verify final filings against local District Court rules, High Court notifications, and official bare acts.
+              </p>
+            </>
+          )}
         </div>
         <div className="flex justify-end border-t border-[#E4E4DF] bg-[#F7F7F5] px-5 py-3">
           <button

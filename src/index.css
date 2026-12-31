@@ -61,6 +61,9 @@
       min-block-size: 42px;
       font-size: 16px; /* Prevents iOS Safari auto-zoom on input focus */
     }
+    :where(button:not(:disabled, [data-compact], [data-no-magnet])) {
+      min-block-size: 40px;
+    }
   }
 
   h1,
@@ -130,6 +133,10 @@ button:not(:disabled) {
   transition-property: transform, background-color, border-color, color, box-shadow;
   transition-duration: 180ms;
   transition-timing-function: cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+button:not(:disabled):hover,
+button:not(:disabled):active {
   will-change: transform;
 }
 

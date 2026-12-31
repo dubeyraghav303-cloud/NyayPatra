@@ -1,16 +1,21 @@
 import type {
   AdvocateProfile,
+  CaseErrand,
   CaseRecord,
+  ConflictMatch,
   NewCaseInput,
   StatuteMapping,
 } from '../types/models';
 import { STATUTES_SEED } from '../data/statutesSeed';
 import { buildDemoCasesSeed } from '../data/demoCasesSeed';
+import { loadErrands, saveErrands } from './errands';
+import { loadFeeEntries, saveFeeEntries, type FeeLedgerEntry } from './fees';
+import { loadSynthesizedForms, saveSynthesizedForms, type SynthesizedCourtForm } from '../utils/formSynthesizer';
 
 const STORAGE_KEYS = {
   PROFILE: 'vakildesk_profile_v1',
   CASES: 'vakildesk_cases_v1',
-  STATUTES: 'vakildesk_statutes_v2',
+  STATUTES: 'vakildesk_statutes_v3',
   NEXT_CASE_ID: 'vakildesk_next_case_id_v1',
   LAST_BACKUP_AT: 'vakildesk_last_backup_at_v1',
 };
@@ -248,7 +253,15 @@ function readLocalCases(): CaseRecord[] {
 }
 
 function writeLocalCases(cases: CaseRecord[]): void {
-  localStorage.setItem(STORAGE_KEYS.CASES, JSON.stringify(cases));
+  try {
+    localStorage.setItem(STORAGE_KEYS.CASES, JSON.stringify(cases));
+  } catch (err) {
+    throw new Error(
+      err instanceof Error && err.name === 'QuotaExceededError'
+        ? 'Local storage is full (5 MB browser limit). Export a backup and clear disposed matters.'
+        : 'Failed to save case data locally.',
+    );
+  }
 }
 
 function allocateLocalCaseId(existing: CaseRecord[]): number {
@@ -599,12 +612,56 @@ export async function listStatutes(query = ''): Promise<StatuteMapping[]> {
   });
 }
 
+export async function findConflictMatches(
+  partyName: string,
+  excludeCaseId?: number,
+): Promise<ConflictMatch[]> {
+  const cleaned = partyName.trim().toLowerCase();
+  if (cleaned.length < 3) return [];
+  const stopWords = new Set(['state', 'madhya', 'pradesh', 'uttar', 'india', 'govt', 'government', 'bank', 'ltd', 'pvt', 'kumar', 'singh', 'sharma', 'verma', 'devi', 'राम', 'सिंह', 'राज्य', 'स्टेट', 'मध्य', 'प्रदेश', 'बैंक', 'प्राइवेट', 'लिमिटेड']);
+  const tokens = cleaned
+    .split(/[\s,./()]+/)
+    .filter((t) => t.length >= 3 && !stopWords.has(t));
+  if (tokens.length === 0) return [];
+
+  const all = await listCases();
+  const matches: ConflictMatch[] = [];
+
+  for (const c of all) {
+    if (excludeCaseId && c.id === excludeCaseId) continue;
+    const petBlob = `${c.petitioner_en} ${c.petitioner_hi}`.toLowerCase();
+    const resBlob = `${c.respondent_en} ${c.respondent_hi}`.toLowerCase();
+
+    if (petBlob.includes(cleaned) || (tokens.length >= 2 && tokens.every((t) => petBlob.includes(t))) || (tokens.length === 1 && tokens[0].length >= 4 && petBlob.includes(tokens[0]))) {
+      matches.push({
+        case_id: c.id,
+        case_number: c.case_number,
+        matched_name: c.petitioner_en || c.petitioner_hi,
+        matched_role: 'petitioner',
+        status: c.status,
+      });
+    } else if (resBlob.includes(cleaned) || (tokens.length >= 2 && tokens.every((t) => resBlob.includes(t))) || (tokens.length === 1 && tokens[0].length >= 4 && resBlob.includes(tokens[0]))) {
+      matches.push({
+        case_id: c.id,
+        case_number: c.case_number,
+        matched_name: c.respondent_en || c.respondent_hi,
+        matched_role: 'respondent',
+        status: c.status,
+      });
+    }
+  }
+  return matches.slice(0, 6);
+}
+
 // ============================================================================
 // Chamber Backup & Restore (excludes static statutes_mapping)
 // ============================================================================
 export interface ChamberBackupPayload {
   advocate_profile: AdvocateProfile;
   cases: CaseRecord[];
+  errands?: CaseErrand[];
+  fee_entries?: FeeLedgerEntry[];
+  custom_forms?: SynthesizedCourtForm[];
 }
 
 export type RestoreMode = 'merge' | 'replace';
@@ -642,7 +699,10 @@ export async function exportChamberData(): Promise<ChamberBackupPayload> {
     getAdvocateProfile(),
     listCases(),
   ]);
-  return { advocate_profile, cases };
+  const errands = loadErrands();
+  const fee_entries = loadFeeEntries();
+  const custom_forms = loadSynthesizedForms();
+  return { advocate_profile, cases, errands, fee_entries, custom_forms };
 }
 
 export async function restoreChamberData(
@@ -684,26 +744,72 @@ export async function restoreChamberData(
   let added = 0;
   let skipped = 0;
 
+  // Restore errands, fee entries, and custom synthesized forms BEFORE any runtime branch returns
+  if (Array.isArray(payload.errands)) {
+    if (mode === 'replace') {
+      saveErrands(payload.errands);
+    } else {
+      const currErrands = loadErrands();
+      const ids = new Set(currErrands.map((e) => e.id));
+      saveErrands([...currErrands, ...payload.errands.filter((e) => !ids.has(e.id))]);
+    }
+  }
+  if (Array.isArray(payload.fee_entries)) {
+    if (mode === 'replace') {
+      saveFeeEntries(payload.fee_entries);
+    } else {
+      const currFees = loadFeeEntries();
+      const ids = new Set(currFees.map((f) => f.id));
+      saveFeeEntries([...currFees, ...payload.fee_entries.filter((f) => !ids.has(f.id))]);
+    }
+  }
+  if (Array.isArray(payload.custom_forms)) {
+    if (mode === 'replace') {
+      saveSynthesizedForms(payload.custom_forms);
+    } else {
+      const currForms = loadSynthesizedForms();
+      const ids = new Set(currForms.map((f) => f.id));
+      saveSynthesizedForms([...currForms, ...payload.custom_forms.filter((f) => !ids.has(f.id))]);
+    }
+  }
+
+  const normalizeStatus = (s: unknown): CaseRecord['status'] =>
+    s === 'disposed' || s === 'reserved' || s === 'sine_die' ? s : 'active';
+
+  const toNormalizedInput = (item: Partial<CaseRecord>): NewCaseInput => ({
+    case_number: item.case_number ?? '',
+    court_name_en: item.court_name_en ?? '',
+    court_name_hi: item.court_name_hi ?? '',
+    petitioner_en: item.petitioner_en ?? '',
+    petitioner_hi: item.petitioner_hi ?? '',
+    respondent_en: item.respondent_en ?? '',
+    respondent_hi: item.respondent_hi ?? '',
+    act_section: item.act_section ?? '',
+    case_stage: item.case_stage ?? '',
+    next_hearing_date: item.next_hearing_date ?? '',
+    previous_hearing_date: item.previous_hearing_date ?? '',
+    client_phone: item.client_phone ?? '',
+    notes: item.notes ?? '',
+    status: normalizeStatus(item.status),
+    item_number: item.item_number,
+    board_status: item.board_status,
+    opposing_counsel_name: item.opposing_counsel_name,
+    opposing_counsel_phone: item.opposing_counsel_phone,
+    representing_side: item.representing_side,
+    cnr_number: item.cnr_number,
+    assigned_junior: item.assigned_junior,
+    fir_number: item.fir_number,
+    police_station: item.police_station,
+    zimni_history: Array.isArray(item.zimni_history) ? item.zimni_history : undefined,
+    exhibits: Array.isArray(item.exhibits) ? item.exhibits : undefined,
+    argument_notes: item.argument_notes,
+  });
+
   if (tauriDb) {
     if (mode === 'replace') {
       await tauriDb.execute('DELETE FROM cases');
       for (const item of incomingCases) {
-        await createCase({
-          case_number: item.case_number ?? '',
-          court_name_en: item.court_name_en ?? '',
-          court_name_hi: item.court_name_hi ?? '',
-          petitioner_en: item.petitioner_en ?? '',
-          petitioner_hi: item.petitioner_hi ?? '',
-          respondent_en: item.respondent_en ?? '',
-          respondent_hi: item.respondent_hi ?? '',
-          act_section: item.act_section ?? '',
-          case_stage: item.case_stage ?? '',
-          next_hearing_date: item.next_hearing_date ?? '',
-          previous_hearing_date: item.previous_hearing_date ?? '',
-          client_phone: item.client_phone ?? '',
-          notes: item.notes ?? '',
-          status: item.status === 'disposed' ? 'disposed' : 'active',
-        });
+        await createCase(toNormalizedInput(item));
         added += 1;
       }
     } else {
@@ -715,22 +821,7 @@ export async function restoreChamberData(
           skipped += 1;
           continue;
         }
-        await createCase({
-          case_number: item.case_number ?? '',
-          court_name_en: item.court_name_en ?? '',
-          court_name_hi: item.court_name_hi ?? '',
-          petitioner_en: item.petitioner_en ?? '',
-          petitioner_hi: item.petitioner_hi ?? '',
-          respondent_en: item.respondent_en ?? '',
-          respondent_hi: item.respondent_hi ?? '',
-          act_section: item.act_section ?? '',
-          case_stage: item.case_stage ?? '',
-          next_hearing_date: item.next_hearing_date ?? '',
-          previous_hearing_date: item.previous_hearing_date ?? '',
-          client_phone: item.client_phone ?? '',
-          notes: item.notes ?? '',
-          status: item.status === 'disposed' ? 'disposed' : 'active',
-        });
+        await createCase(toNormalizedInput(item));
         existingKeys.add(key);
         added += 1;
       }
@@ -746,21 +837,8 @@ export async function restoreChamberData(
   const now = new Date().toISOString();
   if (mode === 'replace') {
     const rebuilt: CaseRecord[] = incomingCases.map((item, idx) => ({
+      ...toNormalizedInput(item),
       id: idx + 1,
-      case_number: item.case_number ?? '',
-      court_name_en: item.court_name_en ?? '',
-      court_name_hi: item.court_name_hi ?? '',
-      petitioner_en: item.petitioner_en ?? '',
-      petitioner_hi: item.petitioner_hi ?? '',
-      respondent_en: item.respondent_en ?? '',
-      respondent_hi: item.respondent_hi ?? '',
-      act_section: item.act_section ?? '',
-      case_stage: item.case_stage ?? '',
-      next_hearing_date: item.next_hearing_date ?? '',
-      previous_hearing_date: item.previous_hearing_date ?? '',
-      client_phone: item.client_phone ?? '',
-      notes: item.notes ?? '',
-      status: item.status === 'disposed' ? 'disposed' : 'active',
       created_at: item.created_at || now,
       updated_at: item.updated_at || now,
     }));
@@ -783,21 +861,8 @@ export async function restoreChamberData(
     }
     nextId += 1;
     merged.push({
+      ...toNormalizedInput(item),
       id: nextId,
-      case_number: item.case_number ?? '',
-      court_name_en: item.court_name_en ?? '',
-      court_name_hi: item.court_name_hi ?? '',
-      petitioner_en: item.petitioner_en ?? '',
-      petitioner_hi: item.petitioner_hi ?? '',
-      respondent_en: item.respondent_en ?? '',
-      respondent_hi: item.respondent_hi ?? '',
-      act_section: item.act_section ?? '',
-      case_stage: item.case_stage ?? '',
-      next_hearing_date: item.next_hearing_date ?? '',
-      previous_hearing_date: item.previous_hearing_date ?? '',
-      client_phone: item.client_phone ?? '',
-      notes: item.notes ?? '',
-      status: item.status === 'disposed' ? 'disposed' : 'active',
       created_at: item.created_at || now,
       updated_at: item.updated_at || now,
     });

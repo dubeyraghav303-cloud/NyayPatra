@@ -130,12 +130,12 @@ export const FehristVerifiedForm: React.FC<FehristVerifiedFormProps> = ({
 
         {/* Declaration Line */}
         <div className="mt-2.5 flex items-baseline gap-1.5 text-[11px]">
-          <span className="shrink-0 font-semibold">इसमें मैं</span>
+          <span className="shrink-0 font-semibold">इसमें मैं वादी / पक्षकार</span>
           <span className="flex-1 border-b border-dotted border-[#141413] px-2 text-center">
             {extra.purposeClause || '\u00A0'}
           </span>
           <span className="shrink-0 font-semibold">
-            पुराने के लिए नीचे मुजब कागजात पेश करता हूँ।
+            हेतु नीचे लिखे कागजात पेश करता हूँ।
           </span>
         </div>
 
@@ -154,7 +154,7 @@ export const FehristVerifiedForm: React.FC<FehristVerifiedFormProps> = ({
                 <th className="w-[15%] border-r border-[#141413] px-1 py-1.5 leading-tight">
                   असल या नकल
                 </th>
-                <th className="w-[12%] px-1 py-1.5">नहीं</th>
+                <th className="w-[12%] px-1 py-1.5">टिप्पणी</th>
               </tr>
               <tr className="border-b border-[#141413] text-center text-[10px] font-semibold tabular-nums-strict">
                 <th className="border-r border-[#141413] py-0.5">1</th>

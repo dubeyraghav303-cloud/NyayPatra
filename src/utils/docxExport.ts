@@ -1,20 +1,15 @@
-import {
-  AlignmentType,
-  Document,
-  Packer,
-  Paragraph,
-  Table,
-  TableCell,
-  TableRow,
-  TextRun,
-  WidthType,
-  BorderStyle,
-} from 'docx';
 import type { CourtFormFieldValues } from '../templates/registry';
 import type { FehristExtraData } from '../templates/verified/FehristVerifiedForm';
 import type { NakalArjiExtraData } from '../templates/verified/NakalArjiVerifiedForm';
 import type { MpCourtExtraFields } from '../templates/verified/MpDistrictVerifiedForms';
 import { formatHearingDate } from './whatsapp';
+
+// Windows MS Word PCs in MP/UP district courts ship Nirmala UI / Mangal for Devanagari complex scripts
+const DOCX_FONT = {
+  ascii: 'Nirmala UI',
+  hAnsi: 'Nirmala UI',
+  cs: 'Nirmala UI',
+};
 
 export interface DocxExportOptions {
   templateId: string;
@@ -33,46 +28,56 @@ export interface DocxExportOptions {
 // Twips conversion: 1 inch = 1440 twips
 const INCH = 1440;
 
-function p(text: string, opts?: { bold?: boolean; size?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; spacingAfter?: number }) {
-  return new Paragraph({
-    alignment: opts?.align ?? AlignmentType.LEFT,
-    spacing: { after: opts?.spacingAfter ?? 120, line: 320 },
-    children: [
-      new TextRun({
-        text,
-        bold: opts?.bold ?? false,
-        size: opts?.size ?? 24, // 12pt
-        font: 'Noto Sans Devanagari',
-      }),
-    ],
-  });
-}
-
-function cell(text: string, opts?: { bold?: boolean; widthPct?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] }) {
-  return new TableCell({
-    width: opts?.widthPct ? { size: opts.widthPct, type: WidthType.PERCENTAGE } : undefined,
-    margins: { top: 80, bottom: 80, left: 100, right: 100 },
-    children: [
-      new Paragraph({
-        alignment: opts?.align ?? AlignmentType.LEFT,
-        children: [
-          new TextRun({
-            text,
-            bold: opts?.bold ?? false,
-            size: 21,
-            font: 'Noto Sans Devanagari',
-          }),
-        ],
-      }),
-    ],
-  });
-}
-
-/**
- * Generates and downloads a real Microsoft Word (.docx) file calibrated to Legal (8.5x14in)
- * or A4 (210x297mm) with 1.5" or 0.75" left binding margin. 100% client-side offline.
- */
 export async function exportCourtFormToDocx(options: DocxExportOptions): Promise<string> {
+  // Dynamically load docx only when user exports so FormStudio loads faster
+  const {
+    AlignmentType,
+    Document,
+    Packer,
+    Paragraph,
+    Table,
+    TableCell,
+    TableRow,
+    TextRun,
+    WidthType,
+    BorderStyle,
+  } = await import('docx');
+
+  function p(text: string, opts?: { bold?: boolean; size?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType]; spacingAfter?: number }) {
+    return new Paragraph({
+      alignment: opts?.align ?? AlignmentType.LEFT,
+      spacing: { after: opts?.spacingAfter ?? 120, line: 320 },
+      children: [
+        new TextRun({
+          text,
+          bold: opts?.bold ?? false,
+          size: opts?.size ?? 24,
+          font: DOCX_FONT,
+        }),
+      ],
+    });
+  }
+
+  function cell(text: string, opts?: { bold?: boolean; widthPct?: number; align?: (typeof AlignmentType)[keyof typeof AlignmentType] }) {
+    return new TableCell({
+      width: opts?.widthPct ? { size: opts.widthPct, type: WidthType.PERCENTAGE } : undefined,
+      margins: { top: 80, bottom: 80, left: 100, right: 100 },
+      children: [
+        new Paragraph({
+          alignment: opts?.align ?? AlignmentType.LEFT,
+          children: [
+            new TextRun({
+              text,
+              bold: opts?.bold ?? false,
+              size: 21,
+              font: DOCX_FONT,
+            }),
+          ],
+        }),
+      ],
+    });
+  }
+
   const {
     templateId,
     titleEn,
@@ -97,7 +102,7 @@ export async function exportCourtFormToDocx(options: DocxExportOptions): Promise
   const advHi = fields.advocateNameHi || fields.advocateNameEn || '';
   const dateHi = formatHearingDate(fields.hearingDate, 'hi');
 
-  const children: Array<Paragraph | Table> = [];
+  const children: Array<InstanceType<typeof Paragraph> | InstanceType<typeof Table>> = [];
 
   if (templateId === 'fehrist') {
     children.push(
@@ -250,6 +255,34 @@ export async function exportCourtFormToDocx(options: DocxExportOptions): Promise
         p(`SHA-256 Hash: ${mpExtra.sha256Hash || '________________'}`),
         p('Certified that the device was operating properly in the ordinary course of activities and the output faithfully reproduces the original electronic record without tampering.'),
         p('PART B (Technical Expert Verification): Signature & Qualification of Expert ________________'),
+      );
+    } else if (templateId === 'ni_138_notice') {
+      children.push(
+        p('पंजीकृत डाक ए.डी. / स्पीड पोस्ट द्वारा — धारा 138 NI Act विधिक मांग नोटिस', { bold: true, align: AlignmentType.CENTER }),
+        p(`प्रति: ${resHi}`),
+        p(`मेरे पक्षकार ${petHi} के निर्देशानुसार सूचित किया जाता है कि आपने चेक क्र. ${mpExtra.chequeNo || '____'} दिनांक ${mpExtra.chequeDate || '____'} राशि ₹${mpExtra.chequeAmount || '____'} बैंक ${mpExtra.chequeBank} जारी किया, जो बैंक रिटर्न मेमो दिनांक ${mpExtra.returnMemoDate || '____'} को अनादरित हो गया।`),
+        p(`अतः इस नोटिस प्राप्ति के 15 दिवस के भीतर राशि ₹${mpExtra.chequeAmount || '____'} अदा करें, अन्यथा धारा 138/142 NI Act में परिवाद प्रस्तुत किया जाएगा।`, { bold: true }),
+      );
+    } else if (templateId === 'maintenance_144') {
+      children.push(
+        p('धारा 144 भारतीय नागरिक सुरक्षा संहिता, 2023 (पूर्व धारा 125 CrPC) — भरण-पोषण आवेदन', { bold: true }),
+        p(`1. प्रार्थीगण (${mpExtra.dependentsDetail}) अनावेदक के विधिपूर्ण आश्रित हैं एवं स्वयं के भरण-पोषण में असमर्थ हैं।`),
+        p('2. अनावेदक बिना पर्याप्त कारण के भरण-पोषण से इनकार/उपेक्षा कर रहा है।'),
+        p('3. माननीय सर्वोच्च न्यायालय के निर्णय Rajnesh v. Neha के अनुरूप शपथपत्र संलग्न है।'),
+        p(`प्रार्थना: अनावेदक को प्रतिमाह ₹${mpExtra.monthlyMaintenance} भरण-पोषण देने का आदेश पारित करें।`, { bold: true }),
+      );
+    } else if (templateId === 'razinama') {
+      children.push(
+        p('संयुक्त राजीनामा / समझौता आवेदन पत्र (धारा 359 BNSS / आदेश 23 नियम 3 CPC)', { bold: true, align: AlignmentType.CENTER }),
+        p(`${mpExtra.compromiseTerms}`),
+        p('अतः राजीनामा स्वीकार कर प्रकरण समाप्त / दोषमुक्त करने का आदेश पारित करें।', { bold: true }),
+        p(`हस्ताक्षर प्रथम पक्ष: ________________          हस्ताक्षर द्वितीय पक्ष: ________________`),
+      );
+    } else if (templateId === 'talwana_memo') {
+      children.push(
+        p(`तलवाना मेमो (प्रोसेस फीस स्टाम्प: ₹${mpExtra.processFeeAmount})`, { bold: true, align: AlignmentType.CENTER }),
+        p(`आदेशिका / प्राप्तकर्ता विवरण: ${mpExtra.talwanaRecipients}`),
+        p('समन एवं वाद-पत्र की अतिरिक्त प्रतियाँ संलग्न कर प्रस्तुत की जा रही हैं।'),
       );
     }
   }

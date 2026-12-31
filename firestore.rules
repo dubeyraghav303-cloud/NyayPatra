@@ -1,15 +1,19 @@
 rules_version = '2';
 
 // ===============================================================
-// Assumed Data Model (VakilDesk — Indian District Court Advocate PWA)
+// Assumed Data Model (NyayPatra — Indian District Court Advocate PWA)
 // ===============================================================
 //
 // All advocate data is strictly isolated per Firebase Auth UID under:
 // /users/{userId}
 //
+// Access requires BOTH:
+//   - isOwner(userId): request.auth != null && request.auth.uid == userId
+//   - isEmailVerifiedOrOAuth(): email_verified == true OR sign_in_provider != 'password'
+//
 // 1. Collection: users
 //    Document ID: {userId} (must equal request.auth.uid)
-//    Contains PII (phone, chamber address, PIN hash) — strictly owner-only read/write.
+//    Contains PII (phone, chamber address; legacy pin_hash optional) — strictly owner-only.
 //    Fields:
 //      - full_name_en: string (required, 0..160 chars)
 //      - full_name_hi: string (required, 0..160 chars)
@@ -17,7 +21,7 @@ rules_version = '2';
 //      - chamber_address_en: string (required, 0..400 chars)
 //      - chamber_address_hi: string (required, 0..400 chars)
 //      - phone: string (required, 0..40 chars)
-//      - pin_hash: string (required, 0..128 chars)
+//      - pin_hash: string (optional, 0..128 chars — legacy only; no longer synced)
 //      - updated_at: string (required, 0..64 chars, ISO timestamp)
 //
 // 2. Collection: users/{userId}/cases
@@ -38,7 +42,19 @@ rules_version = '2';
 //      - previous_hearing_date: string (required, 0..32 chars)
 //      - client_phone: string (required, 0..40 chars)
 //      - notes: string (required, 0..8000 chars)
-//      - status: string (required, enum: 'active' | 'disposed')
+//      - status: string (required, enum: 'active' | 'disposed' | 'reserved' | 'sine_die')
+//      - item_number: string (optional, 0..32 chars)
+//      - board_status: string (optional, enum: 'waiting' | 'pass_over' | 'called' | 'done')
+//      - opposing_counsel_name: string (optional, 0..160 chars)
+//      - opposing_counsel_phone: string (optional, 0..40 chars)
+//      - representing_side: string (optional, enum: 'petitioner' | 'respondent')
+//      - cnr_number: string (optional, 0..32 chars)
+//      - assigned_junior: string (optional, 0..120 chars)
+//      - fir_number: string (optional, 0..64 chars)
+//      - police_station: string (optional, 0..120 chars)
+//      - argument_notes: string (optional, 0..12000 chars)
+//      - zimni_history: list (optional, max 200 items)
+//      - exhibits: list (optional, max 200 items)
 //      - created_at: string (required, 0..64 chars, immutable)
 //      - updated_at: string (required, 0..64 chars)
 //
@@ -71,6 +87,24 @@ rules_version = '2';
 //      - amount: number (required, 0..100000000)
 //      - description: string (required, 0..400 chars)
 //      - entry_date: string (required, 0..32 chars)
+//      - payment_mode: string (optional, enum: 'cash' | 'upi' | 'neft' | 'cheque')
+//      - payment_ref: string (optional, 0..120 chars)
+//      - receipt_no: string (optional, 0..64 chars)
+//      - created_at: string (required, 0..64 chars, immutable)
+//
+// 5. Collection: users/{userId}/errands
+//    Document ID: {errandId}
+//    Court errands / munshi task tracker — strictly owner-only.
+//    Fields:
+//      - id: string (required, 1..128 chars, immutable)
+//      - case_id: number (required, 0..99999999999999)
+//      - case_number: string (required, 0..120 chars)
+//      - title: string (required, 1..240 chars)
+//      - category: string (required, enum: 'talwana' | 'nakal' | 'stamp' | 'filing' | 'other')
+//      - due_date: string (required, 0..32 chars)
+//      - assigned_to: string (required, 0..120 chars)
+//      - service_mode: string (optional, enum: 'ordinary' | 'regd_ad' | 'dasti' | 'electronic')
+//      - status: string (required, enum: 'pending' | 'done')
 //      - created_at: string (required, 0..64 chars, immutable)
 //
 // ===============================================================
@@ -88,6 +122,19 @@ service cloud.firestore {
 
     function isOwner(userId) {
       return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    function isEmailVerifiedOrOAuth() {
+      return isAuthenticated() && (
+        (('email_verified' in request.auth.token) && request.auth.token.email_verified == true) ||
+        (('firebase' in request.auth.token) &&
+         ('sign_in_provider' in request.auth.token.firebase) &&
+         request.auth.token.firebase.sign_in_provider != 'password')
+      );
+    }
+
+    function isVerifiedOwner(userId) {
+      return isOwner(userId) && isEmailVerifiedOrOAuth();
     }
 
     function hasRequiredFields(fields) {
@@ -110,17 +157,25 @@ service cloud.firestore {
       return val is list && val.size() <= maxSize;
     }
 
-    function isValidOptionalMapString(mapData, key, maxLen) {
-      return !(key in mapData) || isValidString(mapData[key], 0, maxLen);
+    function isValidOptionalString(data, field, minLen, maxLen) {
+      return !(field in data) || isValidString(data[field], minLen, maxLen);
+    }
+
+    function isValidOptionalEnum(data, field, allowedValues) {
+      return !(field in data) || (data[field] is string && data[field] in allowedValues);
+    }
+
+    function isValidOptionalList(data, field, maxSize) {
+      return !(field in data) || isValidList(data[field], maxSize);
     }
 
     function isValidDetectedFields(data) {
       return !('detectedFields' in data) || (
         data.detectedFields is map &&
         data.detectedFields.keys().hasOnly(['caseNumber', 'courtName', 'actSection']) &&
-        isValidOptionalMapString(data.detectedFields, 'caseNumber', 240) &&
-        isValidOptionalMapString(data.detectedFields, 'courtName', 240) &&
-        isValidOptionalMapString(data.detectedFields, 'actSection', 240)
+        isValidOptionalString(data.detectedFields, 'caseNumber', 0, 240) &&
+        isValidOptionalString(data.detectedFields, 'courtName', 0, 240) &&
+        isValidOptionalString(data.detectedFields, 'actSection', 0, 240)
       );
     }
 
@@ -129,6 +184,15 @@ service cloud.firestore {
     // ===============================================================
 
     function isValidAdvocateProfile(data) {
+      let requiredFields = [
+        'full_name_en',
+        'full_name_hi',
+        'bar_council_no',
+        'chamber_address_en',
+        'chamber_address_hi',
+        'phone',
+        'updated_at'
+      ];
       let allowedFields = [
         'full_name_en',
         'full_name_hi',
@@ -140,19 +204,19 @@ service cloud.firestore {
         'updated_at'
       ];
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              isValidString(data.full_name_en, 0, 160) &&
              isValidString(data.full_name_hi, 0, 160) &&
              isValidString(data.bar_council_no, 0, 60) &&
              isValidString(data.chamber_address_en, 0, 400) &&
              isValidString(data.chamber_address_hi, 0, 400) &&
              isValidString(data.phone, 0, 40) &&
-             isValidString(data.pin_hash, 0, 128) &&
+             isValidOptionalString(data, 'pin_hash', 0, 128) &&
              isValidString(data.updated_at, 0, 64);
     }
 
     function isValidCase(data) {
-      let allowedFields = [
+      let requiredFields = [
         'id',
         'case_number',
         'court_name_en',
@@ -171,8 +235,39 @@ service cloud.firestore {
         'created_at',
         'updated_at'
       ];
+      let allowedFields = [
+        'id',
+        'case_number',
+        'court_name_en',
+        'court_name_hi',
+        'petitioner_en',
+        'petitioner_hi',
+        'respondent_en',
+        'respondent_hi',
+        'act_section',
+        'case_stage',
+        'next_hearing_date',
+        'previous_hearing_date',
+        'client_phone',
+        'notes',
+        'status',
+        'item_number',
+        'board_status',
+        'opposing_counsel_name',
+        'opposing_counsel_phone',
+        'representing_side',
+        'cnr_number',
+        'assigned_junior',
+        'fir_number',
+        'police_station',
+        'argument_notes',
+        'zimni_history',
+        'exhibits',
+        'created_at',
+        'updated_at'
+      ];
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              data.id is number && data.id >= 0 && data.id <= 99999999999999 &&
              isValidString(data.case_number, 1, 120) &&
              isValidString(data.court_name_en, 0, 240) &&
@@ -187,7 +282,19 @@ service cloud.firestore {
              isValidString(data.previous_hearing_date, 0, 32) &&
              isValidString(data.client_phone, 0, 40) &&
              isValidString(data.notes, 0, 8000) &&
-             data.status in ['active', 'disposed'] &&
+             data.status in ['active', 'disposed', 'reserved', 'sine_die'] &&
+             isValidOptionalString(data, 'item_number', 0, 32) &&
+             isValidOptionalEnum(data, 'board_status', ['waiting', 'pass_over', 'called', 'done']) &&
+             isValidOptionalString(data, 'opposing_counsel_name', 0, 160) &&
+             isValidOptionalString(data, 'opposing_counsel_phone', 0, 40) &&
+             isValidOptionalEnum(data, 'representing_side', ['petitioner', 'respondent']) &&
+             isValidOptionalString(data, 'cnr_number', 0, 32) &&
+             isValidOptionalString(data, 'assigned_junior', 0, 120) &&
+             isValidOptionalString(data, 'fir_number', 0, 64) &&
+             isValidOptionalString(data, 'police_station', 0, 120) &&
+             isValidOptionalString(data, 'argument_notes', 0, 12000) &&
+             isValidOptionalList(data, 'zimni_history', 200) &&
+             isValidOptionalList(data, 'exhibits', 200) &&
              isValidString(data.created_at, 0, 64) &&
              isValidString(data.updated_at, 0, 64);
     }
@@ -234,7 +341,7 @@ service cloud.firestore {
     }
 
     function isValidFeeEntry(data) {
-      let allowedFields = [
+      let requiredFields = [
         'id',
         'case_id',
         'case_number',
@@ -246,8 +353,23 @@ service cloud.firestore {
         'entry_date',
         'created_at'
       ];
+      let allowedFields = [
+        'id',
+        'case_id',
+        'case_number',
+        'client_name',
+        'client_phone',
+        'entry_type',
+        'amount',
+        'description',
+        'entry_date',
+        'payment_mode',
+        'payment_ref',
+        'receipt_no',
+        'created_at'
+      ];
       return hasOnlyAllowedFields(allowedFields) &&
-             hasRequiredFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
              isValidString(data.id, 1, 128) &&
              data.case_id is number && data.case_id >= 0 && data.case_id <= 99999999999999 &&
              isValidString(data.case_number, 0, 120) &&
@@ -257,6 +379,47 @@ service cloud.firestore {
              data.amount is number && data.amount >= 0 && data.amount <= 100000000 &&
              isValidString(data.description, 0, 400) &&
              isValidString(data.entry_date, 0, 32) &&
+             isValidOptionalEnum(data, 'payment_mode', ['cash', 'upi', 'neft', 'cheque']) &&
+             isValidOptionalString(data, 'payment_ref', 0, 120) &&
+             isValidOptionalString(data, 'receipt_no', 0, 64) &&
+             isValidString(data.created_at, 0, 64);
+    }
+
+    function isValidErrand(data) {
+      let requiredFields = [
+        'id',
+        'case_id',
+        'case_number',
+        'title',
+        'category',
+        'due_date',
+        'assigned_to',
+        'status',
+        'created_at'
+      ];
+      let allowedFields = [
+        'id',
+        'case_id',
+        'case_number',
+        'title',
+        'category',
+        'due_date',
+        'assigned_to',
+        'service_mode',
+        'status',
+        'created_at'
+      ];
+      return hasOnlyAllowedFields(allowedFields) &&
+             hasRequiredFields(requiredFields) &&
+             isValidString(data.id, 1, 128) &&
+             data.case_id is number && data.case_id >= 0 && data.case_id <= 99999999999999 &&
+             isValidString(data.case_number, 0, 120) &&
+             isValidString(data.title, 1, 240) &&
+             data.category in ['talwana', 'nakal', 'stamp', 'filing', 'other'] &&
+             isValidString(data.due_date, 0, 32) &&
+             isValidString(data.assigned_to, 0, 120) &&
+             isValidOptionalEnum(data, 'service_mode', ['ordinary', 'regd_ad', 'dasti', 'electronic']) &&
+             data.status in ['pending', 'done'] &&
              isValidString(data.created_at, 0, 64);
     }
 
@@ -265,36 +428,45 @@ service cloud.firestore {
     // ===============================================================
 
     match /users/{userId} {
-      allow read: if isOwner(userId);
-      allow create: if isOwner(userId) && isValidAdvocateProfile(request.resource.data);
-      allow update: if isOwner(userId) && isValidAdvocateProfile(request.resource.data);
-      allow delete: if isOwner(userId);
+      allow read: if isVerifiedOwner(userId);
+      allow create: if isVerifiedOwner(userId) && isValidAdvocateProfile(request.resource.data);
+      allow update: if isVerifiedOwner(userId) && isValidAdvocateProfile(request.resource.data);
+      allow delete: if isVerifiedOwner(userId);
 
       match /cases/{caseId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidCase(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId) && isValidCase(request.resource.data);
+        allow update: if isVerifiedOwner(userId) &&
                          areImmutableFieldsUnchanged(['id', 'created_at']) &&
                          isValidCase(request.resource.data);
-        allow delete: if isOwner(userId);
+        allow delete: if isVerifiedOwner(userId);
       }
 
       match /custom_forms/{formId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidCustomForm(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId) && isValidCustomForm(request.resource.data);
+        allow update: if isVerifiedOwner(userId) &&
                          areImmutableFieldsUnchanged(['id', 'createdAt']) &&
                          isValidCustomForm(request.resource.data);
-        allow delete: if isOwner(userId);
+        allow delete: if isVerifiedOwner(userId);
       }
 
       match /fee_entries/{entryId} {
-        allow read: if isOwner(userId);
-        allow create: if isOwner(userId) && isValidFeeEntry(request.resource.data);
-        allow update: if isOwner(userId) &&
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId) && isValidFeeEntry(request.resource.data);
+        allow update: if isVerifiedOwner(userId) &&
                          areImmutableFieldsUnchanged(['id', 'created_at']) &&
                          isValidFeeEntry(request.resource.data);
-        allow delete: if isOwner(userId);
+        allow delete: if isVerifiedOwner(userId);
+      }
+
+      match /errands/{errandId} {
+        allow read: if isVerifiedOwner(userId);
+        allow create: if isVerifiedOwner(userId) && isValidErrand(request.resource.data);
+        allow update: if isVerifiedOwner(userId) &&
+                         areImmutableFieldsUnchanged(['id', 'created_at']) &&
+                         isValidErrand(request.resource.data);
+        allow delete: if isVerifiedOwner(userId);
       }
     }
 
